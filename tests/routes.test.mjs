@@ -32,6 +32,15 @@ test("GET /unauthorized responds with 200 and renders access denied notice", asy
 });
 
 test("Protected routes redirect unauthenticated users to login", async () => {
+  // Test /admin
+  const adminRes = await fetch(`${BASE_URL}/admin`, { redirect: "manual" });
+  assert.ok(
+    [302, 303, 307, 308].includes(adminRes.status),
+    `Expected redirect for /admin, got ${adminRes.status}`
+  );
+  const adminLocation = adminRes.headers.get("location");
+  assert.ok(adminLocation && adminLocation.includes("login"), "Should redirect to login");
+
   // Test /buyer
   const buyerRes = await fetch(`${BASE_URL}/buyer`, { redirect: "manual" });
   assert.ok(
