@@ -470,210 +470,179 @@ export default function Home() {
         </div>
 
         {/* Panel Kontrol Filter & Urutan */}
-        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
-          {/* Baris 1: Filter Kategori Pills */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Kategori Bahan Pakan
-              </span>
-              {selectedCategory !== "all" && (
-                <button
-                  onClick={() => setSelectedCategory("all")}
-                  className="text-xs text-emerald-600 hover:underline font-semibold"
-                >
-                  Semua Kategori
-                </button>
-              )}
-            </div>
-            {(() => {
-              const countableFoods = onlyAvailable
-                ? foods.filter((f) => {
-                    const expired = isFoodExpired(f.available_until);
-                    const notYetOpen =
-                      currentTime > 0 && f.available_from
-                        ? new Date(f.available_from).getTime() > currentTime
-                        : false;
-                    return !expired && !notYetOpen && f.quantity > 0 && f.status === "available";
-                  })
-                : foods;
-              return (
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setSelectedCategory("all")}
-                className={`inline-flex items-center rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                  selectedCategory === "all"
-                    ? "bg-emerald-600 text-white shadow-2xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                Semua Kategori ({countableFoods.length})
-              </button>
-              {categories.map((cat) => {
-                const count = countableFoods.filter((f) => f.category_id === cat.id).length;
-                const isSelected = selectedCategory === String(cat.id);
-                return (
-                  <button
-                    key={cat.id}
-                    onClick={() => setSelectedCategory(String(cat.id))}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                      isSelected
-                        ? "bg-emerald-600 text-white shadow-2xs"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
+        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+          {/* Baris 1: 6 Dropdown Filter & Sortir */}
+          {(() => {
+            const countableFoods = onlyAvailable
+              ? foods.filter((f) => {
+                  const expired = isFoodExpired(f.available_until);
+                  const notYetOpen =
+                    currentTime > 0 && f.available_from
+                      ? new Date(f.available_from).getTime() > currentTime
+                      : false;
+                  return !expired && !notYetOpen && f.quantity > 0 && f.status === "available";
+                })
+              : foods;
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                {/* Filter Kategori Bahan Pakan (Dropdown) */}
+                <div>
+                  <label htmlFor="filter-category" className="block text-xs font-bold text-slate-600 mb-1">
+                    Kategori Bahan Pakan
+                  </label>
+                  <select
+                    id="filter-category"
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   >
-                    <span>{cat.name}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                        isSelected ? "bg-emerald-700 text-emerald-100" : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-              );
-            })()}
-          </div>
+                    <option value="all">Semua Kategori ({countableFoods.length})</option>
+                    {categories.map((cat) => {
+                      const count = countableFoods.filter((f) => f.category_id === cat.id).length;
+                      return (
+                        <option key={cat.id} value={String(cat.id)}>
+                          {cat.name} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
 
-          <div className="h-px bg-slate-100" />
+                {/* Filter Jenis Penawaran */}
+                <div>
+                  <label htmlFor="filter-type" className="block text-xs font-bold text-slate-600 mb-1">
+                    Jenis Penawaran
+                  </label>
+                  <select
+                    id="filter-type"
+                    value={selectedType}
+                    onChange={(e) => setSelectedType(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="all">Semua Jenis (Beli & Donasi)</option>
+                    <option value="sale">Bahan Komersial (Beli)</option>
+                    <option value="donation">Donasi Gratis Peternak</option>
+                  </select>
+                </div>
 
-          {/* Baris 2: Dropdown Filter & Sortir */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-            {/* Filter Jenis Penawaran */}
-            <div>
-              <label htmlFor="filter-type" className="block text-xs font-bold text-slate-600 mb-1">
-                Jenis Penawaran
-              </label>
-              <select
-                id="filter-type"
-                value={selectedType}
-                onChange={(e) => setSelectedType(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="all">Semua Jenis (Beli & Donasi)</option>
-                <option value="sale">Bahan Komersial (Beli)</option>
-                <option value="donation">Donasi Gratis Peternak</option>
-              </select>
-            </div>
+                {/* Filter Kondisi Bahan Pakan */}
+                <div>
+                  <label htmlFor="filter-condition" className="block text-xs font-bold text-slate-600 mb-1">
+                    Kondisi Bahan
+                  </label>
+                  <select
+                    id="filter-condition"
+                    value={selectedCondition}
+                    onChange={(e) => setSelectedCondition(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="all">Semua Kondisi</option>
+                    <option value="layak">Layak Pakan</option>
+                    <option value="segar">Segar (Baru Panen / Produksi)</option>
+                    <option value="fermentasi">Bahan Fermentasi</option>
+                    <option value="kering">Bahan Kering</option>
+                    <option value="basah">Bahan Basah / Bubur</option>
+                    <option value="afkir">Afkir / Olahan</option>
+                  </select>
+                </div>
 
-            {/* Filter Kondisi Bahan Pakan */}
-            <div>
-              <label htmlFor="filter-condition" className="block text-xs font-bold text-slate-600 mb-1">
-                Kondisi Bahan
-              </label>
-              <select
-                id="filter-condition"
-                value={selectedCondition}
-                onChange={(e) => setSelectedCondition(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="all">Semua Kondisi</option>
-                <option value="layak">Layak Pakan</option>
-                <option value="segar">Segar (Baru Panen / Produksi)</option>
-                <option value="fermentasi">Bahan Fermentasi</option>
-                <option value="kering">Bahan Kering</option>
-                <option value="basah">Bahan Basah / Bubur</option>
-                <option value="afkir">Afkir / Olahan</option>
-              </select>
-            </div>
+                {/* Filter Target Ternak */}
+                <div>
+                  <label htmlFor="filter-livestock" className="block text-xs font-bold text-slate-600 mb-1">
+                    Target Ternak
+                  </label>
+                  <select
+                    id="filter-livestock"
+                    value={selectedLivestock}
+                    onChange={(e) => setSelectedLivestock(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="all">Semua Jenis Ternak</option>
+                    <option value="sapi">Sapi / Ruminansia</option>
+                    <option value="kambing">Kambing / Domba</option>
+                    <option value="unggas">Unggas (Ayam / Bebek)</option>
+                    <option value="ikan">Ikan / Akuakultur</option>
+                    <option value="babi">Ternak Babi</option>
+                    <option value="maggot">Larva Maggot (BSF)</option>
+                  </select>
+                </div>
 
-            {/* Filter Target Ternak */}
-            <div>
-              <label htmlFor="filter-livestock" className="block text-xs font-bold text-slate-600 mb-1">
-                Target Ternak
-              </label>
-              <select
-                id="filter-livestock"
-                value={selectedLivestock}
-                onChange={(e) => setSelectedLivestock(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="all">Semua Jenis Ternak</option>
-                <option value="sapi">Sapi / Ruminansia</option>
-                <option value="kambing">Kambing / Domba</option>
-                <option value="unggas">Unggas (Ayam / Bebek)</option>
-                <option value="ikan">Ikan / Akuakultur</option>
-                <option value="babi">Ternak Babi</option>
-                <option value="maggot">Larva Maggot (BSF)</option>
-              </select>
-            </div>
+                {/* Filter Metode Pengambilan */}
+                <div>
+                  <label htmlFor="filter-method" className="block text-xs font-bold text-slate-600 mb-1">
+                    Metode Pengambilan
+                  </label>
+                  <select
+                    id="filter-method"
+                    value={selectedMethod}
+                    onChange={(e) => setSelectedMethod(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="all">Semua Metode</option>
+                    <option value="pickup">Ambil Sendiri (Pickup)</option>
+                    <option value="delivery">Pengantaran Kurir (Delivery)</option>
+                  </select>
+                </div>
 
-            {/* Filter Metode Pengambilan */}
-            <div>
-              <label htmlFor="filter-method" className="block text-xs font-bold text-slate-600 mb-1">
-                Metode Pengambilan
-              </label>
-              <select
-                id="filter-method"
-                value={selectedMethod}
-                onChange={(e) => setSelectedMethod(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="all">Semua Metode</option>
-                <option value="pickup">Ambil Sendiri (Pickup)</option>
-                <option value="delivery">Pengantaran Kurir (Delivery)</option>
-              </select>
-            </div>
+                {/* Sortir Urutan */}
+                <div>
+                  <label htmlFor="sort-by" className="block text-xs font-bold text-slate-600 mb-1">
+                    Urutkan Berdasarkan
+                  </label>
+                  <select
+                    id="sort-by"
+                    value={sortBy}
+                    onChange={(e) => {
+                      const nextSort = e.target.value as SortOption;
+                      setSortBy(nextSort);
+                      if (nextSort === "nearest" && !userCoords && !locatingUser) {
+                        handleDetectUserLocation();
+                      }
+                    }}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  >
+                    <option value="newest">Terbaru Ditambahkan</option>
+                    <option value="nearest">Lokasi Terdekat dari Saya</option>
+                    <option value="expiring_soon">Batas Waktu Terdekat (Prioritas)</option>
+                    <option value="price_asc">Harga Terendah</option>
+                    <option value="price_desc">Harga Tertinggi</option>
+                  </select>
+                </div>
+              </div>
+            );
+          })()}
 
-            {/* Sortir Urutan */}
-            <div>
-              <label htmlFor="sort-by" className="block text-xs font-bold text-slate-600 mb-1">
-                Urutkan Berdasarkan
-              </label>
-              <select
-                id="sort-by"
-                value={sortBy}
-                onChange={(e) => {
-                  const nextSort = e.target.value as SortOption;
-                  setSortBy(nextSort);
-                  if (nextSort === "nearest" && !userCoords && !locatingUser) {
-                    handleDetectUserLocation();
-                  }
-                }}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-              >
-                <option value="newest">Terbaru Ditambahkan</option>
-                <option value="nearest">Lokasi Terdekat dari Saya</option>
-                <option value="expiring_soon">Batas Waktu Terdekat (Prioritas)</option>
-                <option value="price_asc">Harga Terendah</option>
-                <option value="price_desc">Harga Tertinggi</option>
-              </select>
-            </div>
-
-            {/* Checkbox Hanya yang Tersedia & Deteksi Lokasi Terdekat */}
-            <div className="flex flex-col justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={handleDetectUserLocation}
-                disabled={locatingUser}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                  userCoords
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    : "border-slate-300 bg-white text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
-                }`}
-              >
-                <span>📍</span>
-                <span>
-                  {locatingUser
-                    ? "Mendeteksi..."
-                    : userCoords
-                    ? "Lokasi Aktif (Terdekat)"
-                    : "Cari Toko Terdekat"}
-                </span>
-              </button>
-              <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={onlyAvailable}
-                  onChange={(e) => setOnlyAvailable(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <span>Hanya Siap Diambil</span>
-              </label>
-            </div>
+          {/* Baris 2: Aksi Lokasi Terdekat & Checkbox Hanya Siap Diambil */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handleDetectUserLocation}
+              disabled={locatingUser}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                userCoords
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-slate-300 bg-white text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
+              }`}
+            >
+              <span>📍</span>
+              <span>
+                {locatingUser
+                  ? "Mendeteksi..."
+                  : userCoords
+                  ? "Lokasi Aktif (Terdekat)"
+                  : "Cari Toko Terdekat"}
+              </span>
+            </button>
+            <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors">
+              <input
+                type="checkbox"
+                checked={onlyAvailable}
+                onChange={(e) => setOnlyAvailable(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>Hanya Siap Diambil</span>
+            </label>
           </div>
 
           {locationNotice && (
