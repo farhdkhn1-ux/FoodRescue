@@ -1,0 +1,67 @@
+{
+  "timestamp": "2026-12-01T05:36:15.905Z",
+  "results": [
+    {
+      "id": "TC-01",
+      "name": "Katalog Bahan Pakan & Filter Kondisi Fisik (Desktop)",
+      "status": "PASS",
+      "evidence": "Total listing tampil: 14, Opsi kondisi: 6 pilihan, hasil filter 'layak': 14 listing.",
+      "screenshot": "w6_01_homepage_hero_desktop.png, w6_02_catalog_filters_desktop.png"
+    },
+    {
+      "id": "TC-02",
+      "name": "Responsivitas Layout Mobile (390x844)",
+      "status": "PASS",
+      "evidence": "Horizontal overflow: false",
+      "screenshot": "w6_03_homepage_mobile.png"
+    },
+    {
+      "id": "TC-03",
+      "name": "Detail Bahan Pakan, Titik Jemput Seller & Privasi Telepon (/food/9)",
+      "status": "PASS",
+      "evidence": "HTTP 200, store=\"farhad store\": true, address=\"testingggg\": true, gmaps: true, phoneMasked: true",
+      "screenshot": "w6_04_food_detail_location.png"
+    },
+    {
+      "id": "TC-04",
+      "name": "Halaman Registrasi & Pilihan Role (Peternak vs Sumber Bahan)",
+      "status": "PASS",
+      "evidence": "Pilihan role Peternak & Sumber Bahan tampil: true",
+      "screenshot": "w6_05_register_page.png"
+    },
+    {
+      "id": "TC-05",
+      "name": "Halaman Login & Validasi Input Email/Password",
+      "status": "PASS",
+      "evidence": "HTML5 email validation menolak 'format-salah': true, pesan error aman tampil: true",
+      "screenshot": "w6_06_login_validation.png"
+    },
+    {
+      "id": "TC-06",
+      "name": "Proteksi Rute Privat / RBAC Redirect Anonim",
+      "status": "PASS",
+      "evidence": "/admin -> /login?redirect=%2Fadmin | /seller -> /login?redirect=%2Fseller | /buyer -> /login?redirect=%2Fbuyer | /courier -> /login?redirect=%2Fcourier",
+      "screenshot": "w6_07_rbac_redirect_login.png"
+    },
+    {
+      "id": "TC-07",
+      "name": "Halaman Penolakan Akses Role (/unauthorized)",
+      "status": "PASS",
+      "evidence": "Menampilkan halaman penolakan akses untuk role mismatch (buyer -> admin): true",
+      "screenshot": "w6_08_unauthorized_403.png"
+    },
+    {
+      "id": "TC-08",
+      "name": "Stabilitas Runtime (Bebas Hydration Error #418 & Realtime Leak)",
+      "status": "PASS",
+      "evidence": "HydrationError: false, RealtimeError: false, TotalConsoleErrors: 1",
+      "screenshot": "-"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 400 ()"
+  ],
+  "networkErrors": [
+    "400 https://nacikmrcybjujjxiuojp.supabase.co/auth/v1/token?grant_type=password"
+  ]
+}

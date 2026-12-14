@@ -129,7 +129,8 @@ function RegisterForm() {
       // Redirect ke area sesuai role yang dipilih
       setTimeout(() => {
         router.push(targetPath);
-      }, 1200);
+        router.refresh();
+      }, 800);
     } catch {
       setError("Terjadi kesalahan. Silakan coba lagi.");
       setLoading(false);

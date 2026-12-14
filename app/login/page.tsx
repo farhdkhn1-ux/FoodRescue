@@ -138,7 +138,9 @@ function LoginForm() {
           ? "/seller"
           : userRole === "courier"
           ? "/courier"
-          : "/buyer";
+          : userRole === "buyer"
+          ? "/buyer"
+          : "/";
 
       const targetDestination = getSafeInternalRedirect(
         redirectParam,
@@ -148,9 +150,9 @@ function LoginForm() {
 
       const roleDisplay =
         userRole === "seller"
-          ? "Mitra Penjual"
+          ? "Mitra Sumber Bahan"
           : userRole === "buyer"
-          ? "Pembeli"
+          ? "Peternak (Buyer)"
           : userRole === "admin"
           ? "Administrator"
           : userRole === "courier"
@@ -162,13 +164,12 @@ function LoginForm() {
           ? `Login berhasil sebagai ${roleDisplay}! Mengalihkan...`
           : "Login berhasil! Mengalihkan ke halaman utama..."
       );
-      setLoading(false);
 
       // Segarkan status sesi dan alihkan halaman
       setTimeout(() => {
         router.push(targetDestination);
         router.refresh();
-      }, 1000);
+      }, 600);
     } catch {
       setError("Terjadi kesalahan yang tidak terduga. Silakan coba lagi.");
       setLoading(false);

@@ -317,7 +317,7 @@ export default function CourierDashboardClient({
                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                           {order.seller_info?.address || "Alamat toko belum dicantumkan."}
                         </p>
-                        {order.seller_info?.latitude && order.seller_info?.longitude && (
+                        {order.seller_info?.latitude != null && order.seller_info?.longitude != null && (
                           <div className="mt-1.5 flex items-center gap-2">
                             <a
                               href={`https://www.google.com/maps/search/?api=1&query=${order.seller_info.latitude},${order.seller_info.longitude}`}

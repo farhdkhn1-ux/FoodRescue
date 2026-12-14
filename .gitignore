@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# separate mobile app repository (Flutter)
+/foodrescue_mobile/
+
+# local demo recordings & temporary media
+/demo-out/
+/recordings_raw/
+FoodRescue_Demo_Sample.mp4

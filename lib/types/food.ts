@@ -62,6 +62,23 @@ export interface FoodItem {
 
 export type OrderStatus = "pending" | "confirmed" | "completed" | "cancelled";
 
+export type PaymentStatus =
+  | "unpaid"
+  | "pending"
+  | "paid"
+  | "failed"
+  | "expired"
+  | "not_required";
+
+export type PaymentMethod =
+  | "qris"
+  | "va_bca"
+  | "va_bni"
+  | "va_bri"
+  | "gopay"
+  | "midtrans_snap"
+  | "cod";
+
 export interface OrderItem {
   id: number;
   order_id: number;
@@ -81,6 +98,10 @@ export interface Order {
   status: OrderStatus;
   pickup_method: "pickup" | "delivery";
   shipping_address?: string | null;
+  payment_status?: PaymentStatus;
+  payment_method?: PaymentMethod | string | null;
+  payment_reference?: string | null;
+  paid_at?: string | null;
   created_at: string;
   updated_at: string;
   order_items?: OrderItem[];

@@ -3,6 +3,7 @@
 
 import { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { UserRole } from "@/lib/auth/roles";
 import type { AdminUser, AdminFood, AdminOrder, AdminStats } from "./types";
 import {
@@ -32,6 +33,7 @@ export default function AdminDashboardClient({
   initialOrders,
   stats: initialStats,
 }: AdminDashboardClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabType>("overview");
   const [isPending, startTransition] = useTransition();
 
@@ -325,12 +327,21 @@ export default function AdminDashboardClient({
             foodToDelete.status === "sold_out"
               ? Math.max(0, prev.soldOutFoods - 1)
               : prev.soldOutFoods,
+          donationFoods:
+            foodToDelete.type === "donation"
+              ? Math.max(0, prev.donationFoods - 1)
+              : prev.donationFoods,
+          saleFoods:
+            foodToDelete.type === "sale"
+              ? Math.max(0, prev.saleFoods - 1)
+              : prev.saleFoods,
         }));
         setFeedback({
           type: "success",
           message: `Listing bahan pakan '${foodToDelete.name}' berhasil dihapus.`,
         });
         setFoodToDelete(null);
+        router.refresh();
       } else {
         setFeedback({
           type: "error",
@@ -345,6 +356,7 @@ export default function AdminDashboardClient({
     setFeedback(null);
 
     startTransition(async () => {
+      const oldStatus = orderToUpdateStatus.status;
       const res = await updateOrderStatusAdminAction({
         orderId: orderToUpdateStatus.id,
         newStatus: newOrderStatus,
@@ -355,12 +367,33 @@ export default function AdminDashboardClient({
         setOrders((prev) =>
           prev.map((o) => (o.id === orderToUpdateStatus.id ? { ...o, status: newOrderStatus } : o))
         );
+        setStats((prev) => ({
+          ...prev,
+          pendingOrders:
+            prev.pendingOrders -
+            (oldStatus === "pending" ? 1 : 0),
+          confirmedOrders:
+            prev.confirmedOrders -
+            (oldStatus === "confirmed" ? 1 : 0) +
+            (newOrderStatus === "confirmed" ? 1 : 0),
+          completedOrders:
+            prev.completedOrders +
+            (newOrderStatus === "completed" ? 1 : 0),
+          cancelledOrders:
+            prev.cancelledOrders +
+            (newOrderStatus === "cancelled" ? 1 : 0),
+          totalTransactionsAmount:
+            newOrderStatus === "cancelled" && oldStatus !== "cancelled"
+              ? Math.max(0, prev.totalTransactionsAmount - orderToUpdateStatus.total_amount)
+              : prev.totalTransactionsAmount,
+        }));
         setFeedback({
           type: "success",
           message: res.message || `Status pesanan #${orderToUpdateStatus.id} berhasil diperbarui.`,
         });
         setOrderToUpdateStatus(null);
         setCancellationReason("");
+        router.refresh();
       } else {
         setFeedback({
           type: "error",
@@ -1084,7 +1117,8 @@ export default function AdminDashboardClient({
                   className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 outline-none"
                 >
                   <option value="all">Semua Kondisi Fisik</option>
-                  <option value="layak">Segar / Layak Pakan</option>
+                  <option value="layak">Layak Pakan</option>
+                  <option value="segar">Segar (Baru Panen / Produksi)</option>
                   <option value="fermentasi">Bahan Fermentasi</option>
                   <option value="kering">Bahan Kering</option>
                   <option value="basah">Bahan Basah / Bubur</option>
@@ -1327,21 +1361,19 @@ export default function AdminDashboardClient({
                             >
                               Rincian
                             </button>
-                            <button
-                              onClick={() => {
-                                setOrderToUpdateStatus(o);
-                                setNewOrderStatus(
-                                  o.status === "pending"
-                                    ? "confirmed"
-                                    : o.status === "confirmed"
-                                    ? "completed"
-                                    : "cancelled"
-                                );
-                              }}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                            >
-                              Ubah Status
-                            </button>
+                            {o.status !== "completed" && o.status !== "cancelled" && (
+                              <button
+                                onClick={() => {
+                                  setOrderToUpdateStatus(o);
+                                  setNewOrderStatus(
+                                    o.status === "pending" ? "confirmed" : "completed"
+                                  );
+                                }}
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                              >
+                                Ubah Status
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -1423,7 +1455,7 @@ export default function AdminDashboardClient({
                   </p>
                 </div>
 
-                {selectedUserDetail.latitude && selectedUserDetail.longitude && (
+                {selectedUserDetail.latitude != null && selectedUserDetail.longitude != null && (
                   <div>
                     <span className="text-slate-400 block font-semibold">Titik Koordinat GPS</span>
                     <p className="font-mono text-slate-700 dark:text-slate-300">
@@ -1805,8 +1837,12 @@ export default function AdminDashboardClient({
                 </label>
                 <div className="space-y-2">
                   {[
-                    { val: "confirmed", label: "Dikonfirmasi (Diproses Sumber Bahan)" },
-                    { val: "completed", label: "Selesai (Bahan Telah Diterima Peternak)" },
+                    ...(orderToUpdateStatus.status === "pending"
+                      ? [{ val: "confirmed", label: "Dikonfirmasi (Diproses Sumber Bahan)" }]
+                      : []),
+                    ...(orderToUpdateStatus.status === "confirmed"
+                      ? [{ val: "completed", label: "Selesai (Bahan Telah Diterima Peternak)" }]
+                      : []),
                     { val: "cancelled", label: "Dibatalkan (Pulihkan Stok Pakan)" },
                   ].map((s) => (
                     <label

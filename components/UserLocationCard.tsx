@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { updateUserLocationAction, type UserLocationData } from "@/app/actions/location";
+import LocationMapPicker from "./LocationMapPicker";
 
 interface UserLocationCardProps {
   initialLocation: UserLocationData;
@@ -225,6 +226,20 @@ export default function UserLocationCard({
               required
             />
           </div>
+
+          {/* Peta Interaktif Geser-Pin ala Shopee */}
+          <LocationMapPicker
+            latitude={latitude !== "" && !isNaN(Number(latitude)) ? Number(latitude) : null}
+            longitude={longitude !== "" && !isNaN(Number(longitude)) ? Number(longitude) : null}
+            onSelectLocation={({ latitude: nextLat, longitude: nextLng, suggestedAddress }) => {
+              setLatitude(String(nextLat));
+              setLongitude(String(nextLng));
+              if (suggestedAddress) {
+                setAddress(suggestedAddress);
+              }
+            }}
+            heightClass="h-56"
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

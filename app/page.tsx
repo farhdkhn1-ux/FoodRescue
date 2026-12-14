@@ -4,10 +4,11 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import type { FoodItem, Category } from "@/lib/types/food";
+import type { FoodItem, Category, SellerPublicProfile } from "@/lib/types/food";
 import { formatShortDateWIB } from "@/lib/utils/format";
+import { calculateDistance, formatDistance } from "@/lib/utils/distance";
 
-type SortOption = "newest" | "expiring_soon" | "price_asc" | "price_desc";
+type SortOption = "newest" | "nearest" | "expiring_soon" | "price_asc" | "price_desc";
 
 export default function Home() {
   const [foods, setFoods] = useState<FoodItem[]>([]);
@@ -25,6 +26,59 @@ export default function Home() {
   const [selectedLivestock, setSelectedLivestock] = useState<string>("all");
   const [onlyAvailable, setOnlyAvailable] = useState<boolean>(true);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locatingUser, setLocatingUser] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
+
+  const attachSellerProfiles = (
+    rawFoods: FoodItem[],
+    profiles: SellerPublicProfile[] | null
+  ): FoodItem[] => {
+    const profileMap = new Map<string, SellerPublicProfile>();
+    (profiles || []).forEach((p) => {
+      profileMap.set(p.id, {
+        id: p.id,
+        store_name: p.store_name || `Sumber Bahan #${p.id.slice(0, 8)}`,
+        address: p.address || null,
+        latitude: p.latitude !== null && p.latitude !== undefined ? Number(p.latitude) : null,
+        longitude: p.longitude !== null && p.longitude !== undefined ? Number(p.longitude) : null,
+        phone: p.phone || null,
+        is_phone_public: Boolean(p.is_phone_public),
+        is_location_complete: Boolean(p.is_location_complete),
+      });
+    });
+
+    return rawFoods.map((f) => ({
+      ...f,
+      seller_profile: profileMap.get(f.seller_id) || null,
+    }));
+  };
+
+  function handleDetectUserLocation() {
+    setLocationNotice(null);
+    if (!navigator.geolocation) {
+      setLocationNotice("Browser Anda tidak mendukung deteksi lokasi GPS.");
+      return;
+    }
+    setLocatingUser(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        };
+        setUserCoords(coords);
+        setSortBy("nearest");
+        setLocatingUser(false);
+        setLocationNotice("Lokasi Anda aktif — katalog menampilkan jarak ke tiap toko.");
+      },
+      () => {
+        setLocatingUser(false);
+        setLocationNotice("Izin lokasi ditolak. Aktifkan izin lokasi browser untuk mengurutkan toko terdekat.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -33,12 +87,15 @@ export default function Home() {
       const supabase = createClient();
       const now = Date.now();
 
-      const [foodsRes, categoriesRes] = await Promise.all([
+      const [foodsRes, categoriesRes, sellersRes] = await Promise.all([
         supabase
           .from("foods")
           .select("*, categories(name)")
           .order("created_at", { ascending: false }),
         supabase.from("categories").select("id, name").order("id"),
+        supabase
+          .from("seller_public_profiles")
+          .select("id, store_name, address, latitude, longitude, phone, is_phone_public, is_location_complete"),
       ]);
 
       if (foodsRes.error) {
@@ -47,10 +104,15 @@ export default function Home() {
       }
 
       setCurrentTime(now);
-      setFoods((foodsRes.data as unknown as FoodItem[]) || []);
+      setFoods(
+        attachSellerProfiles(
+          (foodsRes.data as unknown as FoodItem[]) || [],
+          (sellersRes.data as unknown as SellerPublicProfile[]) || []
+        )
+      );
       setCategories((categoriesRes.data as unknown as Category[]) || []);
     } catch {
-      setError("Gagal memuat data katalog makanan. Silakan coba beberapa saat lagi.");
+      setError("Gagal memuat data katalog bahan pakan. Silakan coba beberapa saat lagi.");
     } finally {
       setLoading(false);
     }
@@ -63,12 +125,15 @@ export default function Home() {
       const now = Date.now();
       try {
         const supabase = createClient();
-        const [foodsRes, categoriesRes] = await Promise.all([
+        const [foodsRes, categoriesRes, sellersRes] = await Promise.all([
           supabase
             .from("foods")
             .select("*, categories(name)")
             .order("created_at", { ascending: false }),
           supabase.from("categories").select("id, name").order("id"),
+          supabase
+            .from("seller_public_profiles")
+            .select("id, store_name, address, latitude, longitude, phone, is_phone_public, is_location_complete"),
         ]);
 
         if (!isMounted) return;
@@ -79,11 +144,16 @@ export default function Home() {
         }
 
         setCurrentTime(now);
-        setFoods((foodsRes.data as unknown as FoodItem[]) || []);
+        setFoods(
+          attachSellerProfiles(
+            (foodsRes.data as unknown as FoodItem[]) || [],
+            (sellersRes.data as unknown as SellerPublicProfile[]) || []
+          )
+        );
         setCategories((categoriesRes.data as unknown as Category[]) || []);
       } catch {
         if (isMounted) {
-          setError("Gagal memuat data katalog makanan. Silakan coba beberapa saat lagi.");
+          setError("Gagal memuat data katalog bahan pakan. Silakan coba beberapa saat lagi.");
         }
       } finally {
         if (isMounted) {
@@ -124,12 +194,14 @@ export default function Home() {
   const filteredFoods = useMemo(() => {
     return foods
       .filter((food) => {
-        // 1. Pencarian teks (Nama makanan & deskripsi)
+        // 1. Pencarian teks (Nama makanan, deskripsi, nama toko, atau alamat/lokasi toko)
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
           const matchesName = food.name.toLowerCase().includes(q);
           const matchesDesc = (food.description || "").toLowerCase().includes(q);
-          if (!matchesName && !matchesDesc) return false;
+          const matchesStore = (food.seller_profile?.store_name || "").toLowerCase().includes(q);
+          const matchesLocation = (food.seller_profile?.address || "").toLowerCase().includes(q);
+          if (!matchesName && !matchesDesc && !matchesStore && !matchesLocation) return false;
         }
 
         // 2. Filter Kategori
@@ -154,25 +226,53 @@ export default function Home() {
           if (food.condition !== selectedCondition) return false;
         }
 
-        // 6. Filter Target Ternak
+        // 6. Filter Target Ternak (sertakan bahan universal "Semua Ternak")
         if (selectedLivestock !== "all") {
           const livestockText = (food.target_livestock || "").toLowerCase();
-          if (!livestockText.includes(selectedLivestock.toLowerCase())) {
+          if (
+            !livestockText.includes("semua") &&
+            !livestockText.includes(selectedLivestock.toLowerCase())
+          ) {
             return false;
           }
         }
 
-        // 7. Filter Hanya Tersedia & Belum Kedaluwarsa
+        // 7. Filter Hanya Tersedia, Sudah Buka & Belum Kedaluwarsa
         if (onlyAvailable) {
           const expired = isFoodExpired(food.available_until);
+          const notYetOpen =
+            currentTime > 0 && food.available_from
+              ? new Date(food.available_from).getTime() > currentTime
+              : false;
           const hasStock = food.quantity > 0;
           const isAvailStatus = food.status === "available";
-          if (expired || !hasStock || !isAvailStatus) return false;
+          if (expired || notYetOpen || !hasStock || !isAvailStatus) return false;
         }
 
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === "nearest" && userCoords) {
+          const distA =
+            a.seller_profile?.latitude != null && a.seller_profile?.longitude != null
+              ? calculateDistance(
+                  userCoords.lat,
+                  userCoords.lng,
+                  a.seller_profile.latitude,
+                  a.seller_profile.longitude
+                ) ?? Infinity
+              : Infinity;
+          const distB =
+            b.seller_profile?.latitude != null && b.seller_profile?.longitude != null
+              ? calculateDistance(
+                  userCoords.lat,
+                  userCoords.lng,
+                  b.seller_profile.latitude,
+                  b.seller_profile.longitude
+                ) ?? Infinity
+              : Infinity;
+          return distA - distB;
+        }
         if (sortBy === "price_asc") {
           return Number(a.price) - Number(b.price);
         }
@@ -190,7 +290,7 @@ export default function Home() {
         return dateB - dateA;
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [foods, searchQuery, selectedCategory, selectedType, selectedMethod, selectedCondition, selectedLivestock, onlyAvailable, sortBy, currentTime]);
+  }, [foods, searchQuery, selectedCategory, selectedType, selectedMethod, selectedCondition, selectedLivestock, onlyAvailable, sortBy, currentTime, userCoords]);
 
   // Reset semua filter
   function handleResetFilters() {
@@ -347,7 +447,7 @@ export default function Home() {
             <button
               onClick={() => loadData()}
               disabled={loading}
-              aria-label="Muat ulang data makanan"
+              aria-label="Muat ulang data bahan pakan"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
             >
               <svg
@@ -375,7 +475,7 @@ export default function Home() {
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Kategori Makanan
+                Kategori Bahan Pakan
               </span>
               {selectedCategory !== "all" && (
                 <button
@@ -386,6 +486,18 @@ export default function Home() {
                 </button>
               )}
             </div>
+            {(() => {
+              const countableFoods = onlyAvailable
+                ? foods.filter((f) => {
+                    const expired = isFoodExpired(f.available_until);
+                    const notYetOpen =
+                      currentTime > 0 && f.available_from
+                        ? new Date(f.available_from).getTime() > currentTime
+                        : false;
+                    return !expired && !notYetOpen && f.quantity > 0 && f.status === "available";
+                  })
+                : foods;
+              return (
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => setSelectedCategory("all")}
@@ -395,10 +507,10 @@ export default function Home() {
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
-                Semua Kategori ({foods.length})
+                Semua Kategori ({countableFoods.length})
               </button>
               {categories.map((cat) => {
-                const count = foods.filter((f) => f.category_id === cat.id).length;
+                const count = countableFoods.filter((f) => f.category_id === cat.id).length;
                 const isSelected = selectedCategory === String(cat.id);
                 return (
                   <button
@@ -422,6 +534,8 @@ export default function Home() {
                 );
               })}
             </div>
+              );
+            })()}
           </div>
 
           <div className="h-px bg-slate-100" />
@@ -457,7 +571,8 @@ export default function Home() {
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               >
                 <option value="all">Semua Kondisi</option>
-                <option value="layak">Segar / Layak Pakan</option>
+                <option value="layak">Layak Pakan</option>
+                <option value="segar">Segar (Baru Panen / Produksi)</option>
                 <option value="fermentasi">Bahan Fermentasi</option>
                 <option value="kering">Bahan Kering</option>
                 <option value="basah">Bahan Basah / Bubur</option>
@@ -511,19 +626,45 @@ export default function Home() {
               <select
                 id="sort-by"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                onChange={(e) => {
+                  const nextSort = e.target.value as SortOption;
+                  setSortBy(nextSort);
+                  if (nextSort === "nearest" && !userCoords && !locatingUser) {
+                    handleDetectUserLocation();
+                  }
+                }}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               >
                 <option value="newest">Terbaru Ditambahkan</option>
+                <option value="nearest">Lokasi Terdekat dari Saya</option>
                 <option value="expiring_soon">Batas Waktu Terdekat (Prioritas)</option>
                 <option value="price_asc">Harga Terendah</option>
                 <option value="price_desc">Harga Tertinggi</option>
               </select>
             </div>
 
-            {/* Checkbox Hanya yang Tersedia */}
-            <div className="flex flex-col justify-end">
-              <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors">
+            {/* Checkbox Hanya yang Tersedia & Deteksi Lokasi Terdekat */}
+            <div className="flex flex-col justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={handleDetectUserLocation}
+                disabled={locatingUser}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                  userCoords
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
+                }`}
+              >
+                <span>📍</span>
+                <span>
+                  {locatingUser
+                    ? "Mendeteksi..."
+                    : userCoords
+                    ? "Lokasi Aktif (Terdekat)"
+                    : "Cari Toko Terdekat"}
+                </span>
+              </button>
+              <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors">
                 <input
                   type="checkbox"
                   checked={onlyAvailable}
@@ -534,6 +675,12 @@ export default function Home() {
               </label>
             </div>
           </div>
+
+          {locationNotice && (
+            <p className="text-[11px] font-medium text-emerald-700 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-1.5">
+              {locationNotice}
+            </p>
+          )}
 
           {/* Active Filter Badges & Reset Button */}
           {isFiltering && (
@@ -607,7 +754,7 @@ export default function Home() {
                 />
               </svg>
               <div>
-                <p className="font-semibold">Gagal memuat katalog makanan</p>
+                <p className="font-semibold">Gagal memuat katalog bahan pakan</p>
                 <p className="mt-0.5 text-xs text-red-700">{error}</p>
                 <button
                   onClick={() => loadData()}
@@ -665,12 +812,12 @@ export default function Home() {
               </svg>
             </div>
             <h3 className="mt-4 text-base font-bold text-slate-900">
-              Tidak Ada Makanan yang Cocok
+              Tidak Ada Bahan Pakan yang Cocok
             </h3>
             <p className="mt-1 text-sm text-slate-500 max-w-sm mx-auto">
               {isFiltering
-                ? "Tidak ada makanan yang memenuhi kriteria pencarian atau filter yang dipilih. Silakan sesuaikan filter atau reset."
-                : "Belum ada makanan berlebih yang tersedia hari ini. Silakan kunjungi kembali nanti."}
+                ? "Tidak ada bahan pakan yang memenuhi kriteria pencarian atau filter yang dipilih. Silakan sesuaikan filter atau reset."
+                : "Belum ada bahan pangan berlebih untuk pakan ternak hari ini. Silakan kunjungi kembali nanti."}
             </p>
             {isFiltering && (
               <button
@@ -841,6 +988,48 @@ export default function Home() {
                           </span>
                         )}
                       </div>
+
+                      {/* Info Toko & Lokasi ala Shopee */}
+                      {food.seller_profile && (
+                        <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50/40 px-2.5 py-2 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <Link
+                              href={`/store/${food.seller_profile.id}`}
+                              className="inline-flex items-center gap-1.5 font-bold text-slate-800 hover:text-emerald-700 transition-colors min-w-0"
+                            >
+                              <svg className="h-3.5 w-3.5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                                <polyline points="9 22 9 12 15 12 15 22" />
+                              </svg>
+                              <span className="truncate">{food.seller_profile.store_name}</span>
+                            </Link>
+                            {userCoords &&
+                              food.seller_profile.latitude !== null &&
+                              food.seller_profile.longitude !== null && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shrink-0">
+                                  📍{" "}
+                                  {formatDistance(
+                                    calculateDistance(
+                                      userCoords.lat,
+                                      userCoords.lng,
+                                      food.seller_profile.latitude,
+                                      food.seller_profile.longitude
+                                    )
+                                  )}
+                                </span>
+                              )}
+                          </div>
+                          <p className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500 truncate">
+                            <svg className="h-3 w-3 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                              <circle cx="12" cy="10" r="3" />
+                            </svg>
+                            <span className="truncate">
+                              {food.seller_profile.address || "Lokasi penjemputan terdaftar"}
+                            </span>
+                          </p>
+                        </div>
+                      )}
 
                       {/* Info Metode & Waktu Ketersediaan */}
                       <div className="mt-3 space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-600 border border-slate-100">

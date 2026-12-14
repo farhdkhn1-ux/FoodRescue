@@ -52,6 +52,11 @@ export default function SellerDashboardClient({
 }: SellerDashboardClientProps) {
   const router = useRouter();
   const [foods, setFoods] = useState<FoodItem[]>(initialFoods);
+  const [prevInitialFoods, setPrevInitialFoods] = useState<FoodItem[]>(initialFoods);
+  if (prevInitialFoods !== initialFoods) {
+    setPrevInitialFoods(initialFoods);
+    setFoods(initialFoods);
+  }
   const [storeProfile, setStoreProfile] = useState<UserLocationData>(
     initialStoreProfile || {
       store_name: null,
@@ -210,7 +215,10 @@ export default function SellerDashboardClient({
     }
 
     setAddImageFile(file);
-    setAddImagePreview(URL.createObjectURL(file));
+    setAddImagePreview((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
   }
 
   // Handler perubahan file foto (Edit)
@@ -234,7 +242,10 @@ export default function SellerDashboardClient({
     }
 
     setEditImageFile(file);
-    setEditImagePreview(URL.createObjectURL(file));
+    setEditImagePreview((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
   }
 
   // Handler: Tambah Makanan
@@ -307,6 +318,7 @@ export default function SellerDashboardClient({
       }
     }
 
+    formData.set("image_mode", editImageMode);
     if (editImageMode === "url") {
       formData.delete("image_file");
       formData.set("image_url", editImageUrl.trim());
@@ -636,7 +648,7 @@ export default function SellerDashboardClient({
           </svg>
           <input
             type="text"
-            placeholder="Cari nama atau deskripsi makanan..."
+            placeholder="Cari nama atau deskripsi bahan pakan..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-200"
@@ -692,19 +704,19 @@ export default function SellerDashboardClient({
               </svg>
             </div>
             <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
-              Tidak Ada Menu Ditemukan
+              Tidak Ada Bahan Pakan Ditemukan
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
               {foods.length === 0
-                ? "Toko Anda belum memiliki makanan berlebih terdaftar. Klik 'Tambah Makanan Baru' untuk mulai menyelamatkan makanan."
-                : "Tidak ada menu yang cocok dengan kriteria pencarian dan filter saat ini."}
+                ? "Toko Anda belum memiliki listing bahan pakan terdaftar. Klik 'Tambah Bahan Pakan' untuk mulai menyalurkan surplus pangan ke peternak."
+                : "Tidak ada bahan pakan yang cocok dengan kriteria pencarian dan filter saat ini."}
             </p>
             {foods.length === 0 && (
               <button
                 onClick={openAddModal}
                 className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-all"
               >
-                + Tambah Makanan Sekarang
+                + Tambah Bahan Pakan Sekarang
               </button>
             )}
           </div>
@@ -919,10 +931,10 @@ export default function SellerDashboardClient({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Tambah Makanan Berlebih Baru
+                  Tambah Bahan Pakan Berlebih Baru
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Lengkapi data makanan surplus toko Anda untuk diselamatkan konsumen.
+                  Lengkapi data bahan pangan berlebih toko Anda untuk disalurkan kepada peternak.
                 </p>
               </div>
               <button
@@ -1062,7 +1074,8 @@ export default function SellerDashboardClient({
                     defaultValue="layak"
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 bg-slate-50 dark:bg-slate-950 outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-200"
                   >
-                    <option value="layak">Segar / Layak Pakan</option>
+                    <option value="layak">Layak Pakan</option>
+                    <option value="segar">Segar (Baru Panen / Produksi)</option>
                     <option value="fermentasi">Bahan Fermentasi</option>
                     <option value="kering">Bahan Kering</option>
                     <option value="basah">Bahan Basah / Bubur</option>
@@ -1084,6 +1097,7 @@ export default function SellerDashboardClient({
                     <option value="Ruminansia (Sapi / Kambing / Domba)">Ruminansia (Sapi / Kambing / Domba)</option>
                     <option value="Ikan / Budidaya Air">Ikan / Budidaya Air</option>
                     <option value="Babi">Babi</option>
+                    <option value="Larva Maggot (BSF)">Larva Maggot (BSF)</option>
                     <option value="Lainnya">Lainnya</option>
                   </select>
                 </div>
@@ -1151,7 +1165,7 @@ export default function SellerDashboardClient({
                   </p>
                 ) : (
                   <p className="mt-1 text-[11px] text-slate-400">
-                    Sertakan petunjuk lokasi pengambilan pada deskripsi makanan di bawah.
+                    Sertakan petunjuk lokasi pengambilan pada deskripsi bahan pakan di bawah.
                   </p>
                 )}
               </div>
@@ -1165,7 +1179,7 @@ export default function SellerDashboardClient({
                   name="description"
                   required
                   rows={2}
-                  placeholder="Contoh: Makanan dibuat pagi ini, kemasan tersegel bersih. Ambil di kasir toko roti Jalan Mawar No. 12..."
+                  placeholder="Contoh: Ampas tahu segar hasil produksi pagi ini, dikemas karung bersih 10 kg. Ambil di gudang belakang..."
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 bg-slate-50 dark:bg-slate-950 outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-200"
                 />
               </div>
@@ -1174,7 +1188,7 @@ export default function SellerDashboardClient({
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    Foto Makanan
+                    Foto Bahan Pakan
                   </span>
                   <div className="flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-white dark:bg-slate-900">
                     <button
@@ -1209,7 +1223,7 @@ export default function SellerDashboardClient({
                         <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
                       </svg>
                       <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Pilih foto makanan
+                        Pilih foto bahan pakan
                       </span>
                       <span className="text-[10px] text-slate-400 mt-0.5">
                         JPG, PNG, atau WebP (Maksimal 2MB)
@@ -1457,7 +1471,8 @@ export default function SellerDashboardClient({
                     defaultValue={editingFood.condition || "layak"}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 bg-slate-50 dark:bg-slate-950 outline-none focus:ring-2 focus:ring-emerald-500 text-slate-800 dark:text-slate-200"
                   >
-                    <option value="layak">Segar / Layak Pakan</option>
+                    <option value="layak">Layak Pakan</option>
+                    <option value="segar">Segar (Baru Panen / Produksi)</option>
                     <option value="fermentasi">Bahan Fermentasi</option>
                     <option value="kering">Bahan Kering</option>
                     <option value="basah">Bahan Basah / Bubur</option>
@@ -1479,6 +1494,7 @@ export default function SellerDashboardClient({
                     <option value="Ruminansia (Sapi / Kambing / Domba)">Ruminansia (Sapi / Kambing / Domba)</option>
                     <option value="Ikan / Budidaya Air">Ikan / Budidaya Air</option>
                     <option value="Babi">Babi</option>
+                    <option value="Larva Maggot (BSF)">Larva Maggot (BSF)</option>
                     <option value="Lainnya">Lainnya</option>
                   </select>
                 </div>
@@ -1559,7 +1575,7 @@ export default function SellerDashboardClient({
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
-                    Foto Makanan
+                    Foto Bahan Pakan
                   </span>
                   <div className="flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-white dark:bg-slate-900">
                     <button

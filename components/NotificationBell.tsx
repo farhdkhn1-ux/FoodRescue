@@ -74,6 +74,7 @@ export default function NotificationBell({ userRole }: NotificationBellProps) {
   // Helper tujuan tautan pesanan berdasarkan role
   function getOrderLink(orderId: number | null) {
     if (!orderId) return "#";
+    if (userRole === "admin") return "/admin";
     if (userRole === "seller") return "/seller";
     if (userRole === "courier") return "/courier";
     return "/buyer";
@@ -183,7 +184,9 @@ export default function NotificationBell({ userRole }: NotificationBellProps) {
                           <Link
                             href={getOrderLink(n.order_id)}
                             onClick={() => {
-                              handleMarkRead(n.id);
+                              if (!n.is_read) {
+                                handleMarkRead(n.id);
+                              }
                               setIsOpen(false);
                             }}
                             className="font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 underline underline-offset-2"

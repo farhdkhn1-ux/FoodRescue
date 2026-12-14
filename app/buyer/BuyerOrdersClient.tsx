@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Order, OrderStatus } from "@/lib/types/food";
 import { cancelOrderAction } from "@/app/actions/order";
 import { formatDateWIB } from "@/lib/utils/format";
+import PaymentModal from "@/components/PaymentModal";
 
 interface BuyerOrdersClientProps {
   initialOrders: Order[];
@@ -58,6 +59,7 @@ function getStatusBadge(status: OrderStatus) {
 function getConditionBadge(condition?: string) {
   switch (condition) {
     case "layak":
+    case "segar":
       return (
         <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
           Segar / Layak Pakan
@@ -142,8 +144,10 @@ export default function BuyerOrdersClient({
     };
   }, [router]);
 
-  // Modal Pembatalan
+  // Modal Pembatalan & Payment Gateway
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
+  const [payingOrder, setPayingOrder] = useState<Order | null>(null);
+  const [paidOrderMap, setPaidOrderMap] = useState<Record<number, string>>({});
   const [cancelReason, setCancelReason] = useState<string>("");
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -436,7 +440,17 @@ export default function BuyerOrdersClient({
                         </div>
                         <div>
                           <span className="font-extrabold text-sky-950 block">
-                            Lokasi Penjemputan Bahan: {seller?.store_name || "Sumber Bahan"}
+                            Lokasi Penjemputan Bahan:{" "}
+                            {seller?.id ? (
+                              <Link
+                                href={`/store/${seller.id}`}
+                                className="text-emerald-700 hover:underline"
+                              >
+                                {seller.store_name || "Sumber Bahan"}
+                              </Link>
+                            ) : (
+                              seller?.store_name || "Sumber Bahan"
+                            )}
                           </span>
                           <span className="text-[11px] text-slate-600">
                             {seller?.address || "Alamat penjemputan belum diatur oleh seller"}
@@ -487,14 +501,64 @@ export default function BuyerOrdersClient({
 
                 {/* Footer Pesanan & Aksi */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-100 bg-slate-50/40 px-5 py-3.5">
-                  <div className="flex items-baseline gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-slate-500 font-medium">Total Pembayaran:</span>
                     <span className="text-base font-black text-emerald-700">
                       {isDonation ? "GRATIS (Donasi)" : `Rp ${order.total_amount.toLocaleString("id-ID")}`}
                     </span>
+                    {!isDonation && (() => {
+                      const effectivePaymentStatus = paidOrderMap[order.id]
+                        ? "paid"
+                        : order.payment_status || "unpaid";
+                      const badgeMap: Record<string, { label: string; cls: string }> = {
+                        paid: {
+                          label: "Lunas",
+                          cls: "bg-emerald-100 text-emerald-800 border border-emerald-200",
+                        },
+                        pending: {
+                          label: order.payment_method === "cod" ? "Menunggu Bayar COD" : "Menunggu Pembayaran",
+                          cls: "bg-sky-100 text-sky-800 border border-sky-200",
+                        },
+                        failed: {
+                          label: "Pembayaran Gagal",
+                          cls: "bg-red-100 text-red-800 border border-red-200",
+                        },
+                        expired: {
+                          label: "Kedaluwarsa",
+                          cls: "bg-slate-200 text-slate-700 border border-slate-300",
+                        },
+                        unpaid: {
+                          label: "Belum Dibayar",
+                          cls: "bg-amber-100 text-amber-800 border border-amber-200",
+                        },
+                      };
+                      const b = badgeMap[effectivePaymentStatus] || badgeMap.unpaid;
+                      return (
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${b.cls}`}
+                        >
+                          {b.label}
+                        </span>
+                      );
+                    })()}
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                    {!isDonation &&
+                      order.status !== "cancelled" &&
+                      order.payment_status !== "paid" &&
+                      !paidOrderMap[order.id] && (
+                        <button
+                          type="button"
+                          onClick={() => setPayingOrder(order)}
+                          className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                        >
+                          {order.payment_status === "pending" && order.payment_method === "cod"
+                            ? "Ubah Metode Bayar"
+                            : "Bayar Sekarang"}
+                        </button>
+                      )}
+
                     {canCancel && (
                       <button
                         type="button"
@@ -505,12 +569,14 @@ export default function BuyerOrdersClient({
                       </button>
                     )}
 
-                    <Link
-                      href={`/food/${order.order_items?.[0]?.food_id || ""}`}
-                      className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                    >
-                      Detail Bahan Pakan
-                    </Link>
+                    {order.order_items?.[0]?.food_id && (
+                      <Link
+                        href={`/food/${order.order_items[0].food_id}`}
+                        className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Detail Bahan Pakan
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>
@@ -585,6 +651,47 @@ export default function BuyerOrdersClient({
             </div>
           </div>
         </div>
+      )}
+      {/* Modal Payment Gateway */}
+      {payingOrder && (
+        <PaymentModal
+          orderId={payingOrder.id}
+          totalAmount={payingOrder.total_amount}
+          itemName={
+            payingOrder.order_items?.[0]?.food?.name || `Pesanan #${payingOrder.id}`
+          }
+          onClose={() => setPayingOrder(null)}
+          onPaymentSuccess={(res) => {
+            if (res.paymentStatus === "paid") {
+              setPaidOrderMap((prev) => ({
+                ...prev,
+                [res.orderId]: res.paymentReference,
+              }));
+            }
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === res.orderId
+                  ? {
+                      ...o,
+                      payment_status: res.paymentStatus,
+                      payment_method: res.paymentMethod,
+                      payment_reference: res.paymentReference,
+                    }
+                  : o
+              )
+            );
+            setFeedback({
+              type: "success",
+              message:
+                res.paymentStatus === "paid"
+                  ? `Pembayaran Pesanan #${res.orderId} berhasil diverifikasi LUNAS (Ref: ${res.paymentReference}).`
+                  : res.paymentMethod === "cod"
+                  ? `Metode Bayar di Tempat (COD) dipilih untuk Pesanan #${res.orderId} (Ref: ${res.paymentReference}).`
+                  : `Status pembayaran Pesanan #${res.orderId} diperbarui (Ref: ${res.paymentReference}).`,
+            });
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );

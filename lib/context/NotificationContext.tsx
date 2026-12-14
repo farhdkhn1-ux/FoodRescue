@@ -112,12 +112,14 @@ export function NotificationProvider({ children, userId }: NotificationProviderP
         (payload) => {
           if (!isSubscribed) return;
           const updated = payload.new as NotificationItem;
-          setNotifications((prev) =>
-            prev.map((n) => (n.id === updated.id ? { ...n, is_read: updated.is_read } : n))
-          );
-          if (updated.is_read) {
-            setUnreadCount((prev) => Math.max(0, prev - 1));
-          }
+          setNotifications((prev) => {
+            const existing = prev.find((n) => n.id === updated.id);
+            // Hanya kurangi unreadCount jika notifikasi sebelumnya memang belum dibaca (cegah double-decrement)
+            if (existing && !existing.is_read && updated.is_read) {
+              setUnreadCount((count) => Math.max(0, count - 1));
+            }
+            return prev.map((n) => (n.id === updated.id ? { ...n, is_read: updated.is_read } : n));
+          });
         }
       )
       .subscribe((status, err) => {
@@ -134,10 +136,13 @@ export function NotificationProvider({ children, userId }: NotificationProviderP
 
   // Tandai 1 notifikasi telah dibaca
   const markAsRead = useCallback(async (id: number) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-    );
-    setUnreadCount((prev) => Math.max(0, prev - 1));
+    setNotifications((prev) => {
+      const target = prev.find((n) => n.id === id);
+      if (target && !target.is_read) {
+        setUnreadCount((count) => Math.max(0, count - 1));
+      }
+      return prev.map((n) => (n.id === id ? { ...n, is_read: true } : n));
+    });
     await markNotificationReadAction(id);
   }, []);
 

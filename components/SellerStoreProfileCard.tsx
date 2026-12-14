@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { updateStoreProfileAction, type UserLocationData } from "@/app/actions/location";
+import LocationMapPicker from "./LocationMapPicker";
 
 interface SellerStoreProfileCardProps {
   initialProfile: UserLocationData;
@@ -329,6 +330,22 @@ export default function SellerStoreProfileCard({
                 </>
               )}
             </button>
+          </div>
+
+          {/* Peta Interaktif Geser-Pin ala Shopee */}
+          <div className="mb-3">
+            <LocationMapPicker
+              latitude={latitude !== "" && !isNaN(Number(latitude)) ? Number(latitude) : null}
+              longitude={longitude !== "" && !isNaN(Number(longitude)) ? Number(longitude) : null}
+              onSelectLocation={({ latitude: nextLat, longitude: nextLng, suggestedAddress }) => {
+                setLatitude(String(nextLat));
+                setLongitude(String(nextLng));
+                if (suggestedAddress) {
+                  setAddress(suggestedAddress);
+                }
+              }}
+              heightClass="h-60"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

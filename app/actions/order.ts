@@ -3,7 +3,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserAndRole } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
-import type { ActionResponse, Order, OrderStatus } from "@/lib/types/food";
+import type {
+  ActionResponse,
+  Order,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from "@/lib/types/food";
 
 export interface CreateOrderInput {
   foodId: number;
@@ -38,6 +44,10 @@ interface RawOrder {
   status: string;
   pickup_method: "pickup" | "delivery";
   shipping_address: string | null;
+  payment_status?: string | null;
+  payment_method?: string | null;
+  payment_reference?: string | null;
+  paid_at?: string | null;
   created_at: string;
   updated_at: string;
   order_items?: RawOrderItem[];
@@ -59,7 +69,7 @@ function mapDatabaseError(error: { code?: string; message: string }): string {
 
   if (error.code === "42501" || msg.includes("FORBIDDEN")) {
     if (msg.includes("Penjual dilarang membeli produk makanan miliknya sendiri")) {
-      return "Anda tidak dapat memesan makanan dari toko Anda sendiri.";
+      return "Anda tidak dapat memesan bahan pakan dari toko Anda sendiri.";
     }
     if (msg.includes("Pesanan yang telah dikonfirmasi penjual tidak dapat dibatalkan oleh pembeli")) {
       return "Pesanan yang sudah dikonfirmasi penjual tidak dapat dibatalkan sepihak oleh pembeli.";
@@ -72,7 +82,7 @@ function mapDatabaseError(error: { code?: string; message: string }): string {
       return msg.replace(/^.*?CONFLICT:\s*/, "");
     }
     if (msg.includes("Makanan sudah melewati batas waktu ketersediaan")) {
-      return "Waktu ketersediaan menu makanan ini telah berakhir.";
+      return "Waktu ketersediaan bahan pakan ini telah berakhir.";
     }
     if (msg.includes("sudah dibatalkan sebelumnya")) {
       return "Pesanan ini sudah dibatalkan sebelumnya.";
@@ -88,7 +98,7 @@ function mapDatabaseError(error: { code?: string; message: string }): string {
   }
 
   if (error.code === "P0002" || msg.includes("NOT_FOUND")) {
-    return "Data makanan atau pesanan tidak ditemukan.";
+    return "Data bahan pakan atau pesanan tidak ditemukan.";
   }
 
   return msg || "Terjadi kesalahan pada sistem saat memproses transaksi.";
@@ -117,7 +127,7 @@ export async function createOrderAction(
     if (authResult.role !== "buyer" && authResult.role !== "admin") {
       return {
         success: false,
-        error: "Akses ditolak: Hanya akun pembeli yang dapat melakukan pemesanan makanan.",
+        error: "Akses ditolak: Hanya akun peternak (buyer) yang dapat mengajukan bahan pakan.",
       };
     }
 
@@ -128,11 +138,11 @@ export async function createOrderAction(
     const shippingAddress = (input.shippingAddress || "").trim();
 
     if (isNaN(foodId) || foodId <= 0) {
-      return { success: false, error: "ID makanan tidak valid." };
+      return { success: false, error: "ID bahan pakan tidak valid." };
     }
 
     if (isNaN(quantity) || quantity <= 0) {
-      return { success: false, error: "Jumlah porsi makanan minimal 1 porsi." };
+      return { success: false, error: "Jumlah bahan pakan minimal 1 satuan." };
     }
 
     if (pickupMethod !== "pickup" && pickupMethod !== "delivery") {
@@ -334,38 +344,84 @@ export async function getBuyerOrdersAction(): Promise<ActionResponse<Order[]>> {
 
     const supabase = await createClient();
 
-    // Mengambil pesanan buyer beserta order_items dan relasi makanan
-    const { data, error } = await supabase
-      .from("orders")
-      .select(`
+    // Mengambil pesanan buyer beserta order_items, relasi bahan pakan, dan kolom pembayaran W7 (dengan fallback aman W1-W6)
+    const baseSelect = `
+      id,
+      buyer_id,
+      total_amount,
+      status,
+      pickup_method,
+      shipping_address,
+      created_at,
+      updated_at,
+      order_items (
         id,
-        buyer_id,
-        total_amount,
-        status,
-        pickup_method,
-        shipping_address,
-        created_at,
-        updated_at,
-        order_items (
+        food_id,
+        seller_id,
+        quantity,
+        price,
+        subtotal,
+        foods (
           id,
-          food_id,
-          seller_id,
-          quantity,
-          price,
-          subtotal,
-          foods (
-            id,
-            name,
-            image_url,
-            type,
-            pickup_method,
-            unit,
-            condition,
-            categories (name)
-          )
+          name,
+          image_url,
+          type,
+          pickup_method,
+          unit,
+          condition,
+          categories (name)
         )
-      `)
+      )
+    `;
+
+    const w7Select = `
+      id,
+      buyer_id,
+      total_amount,
+      status,
+      pickup_method,
+      shipping_address,
+      payment_status,
+      payment_method,
+      payment_reference,
+      paid_at,
+      created_at,
+      updated_at,
+      order_items (
+        id,
+        food_id,
+        seller_id,
+        quantity,
+        price,
+        subtotal,
+        foods (
+          id,
+          name,
+          image_url,
+          type,
+          pickup_method,
+          unit,
+          condition,
+          categories (name)
+        )
+      )
+    `;
+
+    let { data, error } = await supabase
+      .from("orders")
+      .select(w7Select)
+      .eq("buyer_id", authResult.user.id)
       .order("created_at", { ascending: false });
+
+    if (error && (error.code === "42703" || error.code === "PGRST204" || error.message.includes("payment_status"))) {
+      const fallback = await supabase
+        .from("orders")
+        .select(baseSelect)
+        .eq("buyer_id", authResult.user.id)
+        .order("created_at", { ascending: false });
+      data = fallback.data as unknown as typeof data;
+      error = fallback.error;
+    }
 
     if (error) {
       return { success: false, error: mapDatabaseError(error), data: [] };
@@ -421,6 +477,10 @@ export async function getBuyerOrdersAction(): Promise<ActionResponse<Order[]>> {
         status: raw.status as OrderStatus,
         pickup_method: raw.pickup_method,
         shipping_address: raw.shipping_address,
+        payment_status: (raw.payment_status as PaymentStatus | undefined) || undefined,
+        payment_method: (raw.payment_method as PaymentMethod | undefined) || null,
+        payment_reference: raw.payment_reference || null,
+        paid_at: raw.paid_at || null,
         created_at: raw.created_at,
         updated_at: raw.updated_at,
         seller_info: primarySeller,
@@ -485,10 +545,7 @@ export async function getSellerOrdersAction(): Promise<ActionResponse<Order[]>> 
 
     const supabase = await createClient();
 
-    // RLS memastikan seller hanya melihat orders yang memuat makanannya
-    const { data, error } = await supabase
-      .from("orders")
-      .select(`
+    const sellerBaseSelect = `
         id,
         buyer_id,
         total_amount,
@@ -515,8 +572,55 @@ export async function getSellerOrdersAction(): Promise<ActionResponse<Order[]>> 
             categories (name)
           )
         )
-      `)
+      `;
+
+    const sellerW7Select = `
+        id,
+        buyer_id,
+        total_amount,
+        status,
+        pickup_method,
+        shipping_address,
+        payment_status,
+        payment_method,
+        payment_reference,
+        paid_at,
+        created_at,
+        updated_at,
+        order_items (
+          id,
+          food_id,
+          seller_id,
+          quantity,
+          price,
+          subtotal,
+          foods (
+            id,
+            name,
+            image_url,
+            type,
+            pickup_method,
+            unit,
+            condition,
+            categories (name)
+          )
+        )
+      `;
+
+    // RLS memastikan seller hanya melihat orders yang memuat bahan pakannya
+    let { data, error } = await supabase
+      .from("orders")
+      .select(sellerW7Select)
       .order("created_at", { ascending: false });
+
+    if (error && (error.code === "42703" || error.code === "PGRST204" || error.message.includes("payment_status"))) {
+      const fallback = await supabase
+        .from("orders")
+        .select(sellerBaseSelect)
+        .order("created_at", { ascending: false });
+      data = fallback.data as unknown as typeof data;
+      error = fallback.error;
+    }
 
     if (error) {
       return { success: false, error: mapDatabaseError(error), data: [] };
@@ -561,6 +665,10 @@ export async function getSellerOrdersAction(): Promise<ActionResponse<Order[]>> 
         status: raw.status as OrderStatus,
         pickup_method: raw.pickup_method,
         shipping_address: raw.shipping_address,
+        payment_status: (raw.payment_status as PaymentStatus | undefined) || undefined,
+        payment_method: (raw.payment_method as PaymentMethod | undefined) || null,
+        payment_reference: raw.payment_reference || null,
+        paid_at: raw.paid_at || null,
         created_at: raw.created_at,
         updated_at: raw.updated_at,
         buyer: buyerInfo

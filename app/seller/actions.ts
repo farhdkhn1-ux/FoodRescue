@@ -107,7 +107,23 @@ export async function createFoodAction(
     const condition = validConditions.includes(rawCondition) ? rawCondition : "layak";
     const targetLivestock = rawTargetLivestock || "Semua Ternak";
     const storageInstructions = rawStorageInstructions || null;
-    const collectedAt = rawCollectedAt ? new Date(rawCollectedAt).toISOString() : new Date().toISOString();
+
+    // Helper: datetime-local dari browser Indonesia tidak menyertakan timezone -> parse eksplisit sebagai WIB (+07:00)
+    const parseWibDateTime = (raw: string): Date => {
+      const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)
+        ? `${raw.length === 16 ? `${raw}:00` : raw}+07:00`
+        : raw;
+      return new Date(normalized);
+    };
+
+    let collectedAt = new Date().toISOString();
+    if (rawCollectedAt) {
+      const parsedCollected = parseWibDateTime(rawCollectedAt);
+      if (isNaN(parsedCollected.getTime())) {
+        return { success: false, error: "Format waktu pengumpulan bahan tidak valid." };
+      }
+      collectedAt = parsedCollected.toISOString();
+    }
 
     const validPickupMethods: PickupMethod[] = ["pickup", "delivery", "both"];
     const pickupMethod: PickupMethod = validPickupMethods.includes(rawPickupMethod)
@@ -117,7 +133,7 @@ export async function createFoodAction(
     // Validasi waktu ketersediaan (available_from dan available_until)
     let availableFrom: Date;
     if (rawAvailableFrom) {
-      const parsed = new Date(rawAvailableFrom);
+      const parsed = parseWibDateTime(rawAvailableFrom);
       if (isNaN(parsed.getTime())) {
         return { success: false, error: "Format waktu mulai ketersediaan tidak valid." };
       }
@@ -128,7 +144,7 @@ export async function createFoodAction(
 
     let availableUntil: Date;
     if (rawAvailableUntil) {
-      const parsed = new Date(rawAvailableUntil);
+      const parsed = parseWibDateTime(rawAvailableUntil);
       if (isNaN(parsed.getTime())) {
         return { success: false, error: "Format batas waktu ketersediaan tidak valid." };
       }
@@ -292,7 +308,9 @@ export async function updateFoodAction(
     const rawPrice = Number(formData.get("price") || 0);
     const rawQuantity = Number(formData.get("quantity") || 0);
     const rawPickupMethod = String(formData.get("pickup_method") || "pickup").trim() as PickupMethod;
+    const rawImageMode = String(formData.get("image_mode") || "").trim();
     const rawImageUrl = String(formData.get("image_url") || "").trim();
+    const hasImageUrlField = formData.has("image_url");
     const rawAvailableFrom = String(formData.get("available_from") || "").trim();
     const rawAvailableUntil = String(formData.get("available_until") || "").trim();
     const rawUnit = String(formData.get("unit") || "kg").trim();
@@ -314,6 +332,9 @@ export async function updateFoodAction(
 
     const type: FoodType = rawType === "donation" ? "donation" : "sale";
     const price = type === "donation" ? 0 : Math.max(0, rawPrice);
+    if (type === "sale" && price <= 0) {
+      return { success: false, error: "Harga bahan pakan komersial harus lebih dari Rp 0." };
+    }
     const quantity = Math.max(0, Math.floor(rawQuantity));
     const unit = rawUnit || "kg";
     const validConditions = ["layak", "segar", "fermentasi", "kering", "basah", "afkir"];
@@ -383,29 +404,52 @@ export async function updateFoodAction(
       pickup_method: pickupMethod,
     };
 
+    const parseWibDateTime = (raw: string): Date => {
+      const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(raw)
+        ? `${raw.length === 16 ? `${raw}:00` : raw}+07:00`
+        : raw;
+      return new Date(normalized);
+    };
+
     if (rawCollectedAt) {
-      const parsedCollected = new Date(rawCollectedAt);
-      if (!isNaN(parsedCollected.getTime())) {
-        updatePayload.collected_at = parsedCollected.toISOString();
+      const parsedCollected = parseWibDateTime(rawCollectedAt);
+      if (isNaN(parsedCollected.getTime())) {
+        return { success: false, error: "Format waktu pengumpulan bahan tidak valid." };
       }
+      updatePayload.collected_at = parsedCollected.toISOString();
     }
 
-    if (imageUrl !== null || rawImageUrl === "") {
+    // Hanya timpa image_url jika ada file baru / URL baru / user eksplisit mengosongkan URL di mode URL
+    if (imageUrl !== null || (rawImageMode === "url" && hasImageUrlField && rawImageUrl === "")) {
       updatePayload.image_url = imageUrl;
     }
 
+    let parsedFromDate: Date | null = null;
+    let parsedUntilDate: Date | null = null;
+
     if (rawAvailableFrom) {
-      const parsedFrom = new Date(rawAvailableFrom);
-      if (!isNaN(parsedFrom.getTime())) {
-        updatePayload.available_from = parsedFrom.toISOString();
+      const parsedFrom = parseWibDateTime(rawAvailableFrom);
+      if (isNaN(parsedFrom.getTime())) {
+        return { success: false, error: "Format waktu mulai ketersediaan tidak valid." };
       }
+      parsedFromDate = parsedFrom;
+      updatePayload.available_from = parsedFrom.toISOString();
     }
 
     if (rawAvailableUntil) {
-      const parsedUntil = new Date(rawAvailableUntil);
-      if (!isNaN(parsedUntil.getTime())) {
-        updatePayload.available_until = parsedUntil.toISOString();
+      const parsedUntil = parseWibDateTime(rawAvailableUntil);
+      if (isNaN(parsedUntil.getTime())) {
+        return { success: false, error: "Format batas waktu ketersediaan tidak valid." };
       }
+      parsedUntilDate = parsedUntil;
+      updatePayload.available_until = parsedUntil.toISOString();
+    }
+
+    if (parsedFromDate && parsedUntilDate && parsedUntilDate.getTime() <= parsedFromDate.getTime()) {
+      return {
+        success: false,
+        error: "Batas waktu ketersediaan harus lebih lambat dari waktu mulai ketersediaan.",
+      };
     }
 
     // Query builder dengan pembatasan kepemilikan data (kecuali admin)
@@ -426,18 +470,20 @@ export async function updateFoodAction(
       if (error.code === "42501") {
         return {
           success: false,
-          error: "Akses ditolak: Anda hanya dapat mengubah makanan milik toko Anda sendiri.",
+          error: "Akses ditolak: Anda hanya dapat mengubah bahan pakan milik toko Anda sendiri.",
         };
       }
-      return { success: false, error: `Gagal memperbarui makanan: ${error.message}` };
+      return { success: false, error: `Gagal memperbarui bahan pakan: ${error.message}` };
     }
 
     revalidatePath("/seller");
     revalidatePath("/");
+    revalidatePath(`/food/${foodId}`);
+    revalidatePath(`/store/${authResult.user.id}`);
 
     return {
       success: true,
-      message: "Data menu makanan berhasil diperbarui!",
+      message: "Data bahan pakan berhasil diperbarui!",
       data: updatedData as FoodItem,
     };
   } catch (err) {
@@ -449,7 +495,7 @@ export async function updateFoodAction(
 }
 
 /**
- * Server Action: Mengubah status ketersediaan makanan (Tersedia / Habis).
+ * Server Action: Mengubah status ketersediaan bahan pakan (Tersedia / Habis).
  */
 export async function toggleFoodStatusAction(
   foodId: number,
@@ -459,6 +505,12 @@ export async function toggleFoodStatusAction(
     const authResult = await getAuthenticatedUserAndRole();
     if (authResult.status !== "authenticated" || !authResult.user) {
       return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+    }
+    if (authResult.role !== "seller" && authResult.role !== "admin") {
+      return { success: false, error: "Akses ditolak: Hanya sumber bahan atau admin." };
+    }
+    if (!Number.isInteger(foodId) || foodId <= 0) {
+      return { success: false, error: "ID bahan pakan tidak valid." };
     }
 
     const newStatus: FoodStatus = currentStatus === "available" ? "sold_out" : "available";
@@ -485,27 +537,35 @@ export async function toggleFoodStatusAction(
 
     revalidatePath("/seller");
     revalidatePath("/");
+    revalidatePath(`/food/${foodId}`);
+    revalidatePath(`/store/${authResult.user.id}`);
 
     return {
       success: true,
-      message: `Status menu berhasil diubah menjadi ${newStatus === "available" ? "Tersedia" : "Habis"}!`,
+      message: `Status bahan pakan berhasil diubah menjadi ${newStatus === "available" ? "Tersedia" : "Habis"}!`,
     };
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Gagal mengubah status menu.",
+      error: err instanceof Error ? err.message : "Gagal mengubah status bahan pakan.",
     };
   }
 }
 
 /**
- * Server Action: Menghapus makanan dari inventaris.
+ * Server Action: Menghapus bahan pakan dari inventaris.
  */
 export async function deleteFoodAction(foodId: number): Promise<ActionResponse> {
   try {
     const authResult = await getAuthenticatedUserAndRole();
     if (authResult.status !== "authenticated" || !authResult.user) {
       return { success: false, error: "Sesi tidak valid. Silakan login kembali." };
+    }
+    if (authResult.role !== "seller" && authResult.role !== "admin") {
+      return { success: false, error: "Akses ditolak: Hanya sumber bahan atau admin." };
+    }
+    if (!Number.isInteger(foodId) || foodId <= 0) {
+      return { success: false, error: "ID bahan pakan tidak valid." };
     }
 
     const supabase = await createClient();
@@ -521,16 +581,18 @@ export async function deleteFoodAction(foodId: number): Promise<ActionResponse> 
     if (error) {
       return {
         success: false,
-        error: `Gagal menghapus menu: ${error.message}`,
+        error: `Gagal menghapus bahan pakan: ${error.message}`,
       };
     }
 
     revalidatePath("/seller");
     revalidatePath("/");
+    revalidatePath(`/food/${foodId}`);
+    revalidatePath(`/store/${authResult.user.id}`);
 
     return {
       success: true,
-      message: "Menu makanan berhasil dihapus dari inventaris.",
+      message: "Listing bahan pakan berhasil dihapus dari inventaris.",
     };
   } catch (err) {
     return {

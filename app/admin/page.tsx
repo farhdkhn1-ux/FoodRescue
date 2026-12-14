@@ -253,7 +253,6 @@ export default async function AdminPage() {
   const totalRescuedFromOrders = finalOrders
     .filter((o) => o.status === "completed" || o.status === "confirmed")
     .reduce((acc, o) => acc + o.order_items.reduce((sum, item) => sum + item.quantity, 0), 0);
-  const totalListingKg = finalFoods.reduce((acc, f) => acc + f.quantity, 0);
 
   const stats: AdminStats = {
     totalUsers: finalUsers.length,
@@ -274,7 +273,7 @@ export default async function AdminPage() {
     totalTransactionsAmount: finalOrders
       .filter((o) => o.status !== "cancelled")
       .reduce((acc, o) => acc + o.total_amount, 0),
-    totalRescuedKg: totalRescuedFromOrders > 0 ? totalRescuedFromOrders : totalListingKg,
+    totalRescuedKg: totalRescuedFromOrders,
   };
 
   return (

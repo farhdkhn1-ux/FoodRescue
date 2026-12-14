@@ -89,14 +89,28 @@ export async function updateUserLocationAction(
     if (authResult.status !== "authenticated" || !authResult.user) {
       return { success: false, error: "Sesi telah berakhir. Silakan login kembali." };
     }
+    if (authResult.role !== "seller" && authResult.role !== "admin") {
+      return {
+        success: false,
+        error: "Akses ditolak: Hanya sumber bahan (seller) atau admin yang dapat mengubah profil toko.",
+      };
+    }
 
     const trimmedAddress = (address || "").trim();
     if (!trimmedAddress || trimmedAddress.length < 5) {
       return { success: false, error: "Alamat lengkap wajib diisi minimal 5 karakter." };
     }
 
-    const hasLatLon =
-      latitude !== null && latitude !== undefined && longitude !== null && longitude !== undefined;
+    const hasLat = latitude !== null && latitude !== undefined;
+    const hasLon = longitude !== null && longitude !== undefined;
+    if (hasLat !== hasLon) {
+      return {
+        success: false,
+        error: "Koordinat tidak lengkap: isi kedua nilai latitude dan longitude, atau kosongkan keduanya.",
+      };
+    }
+
+    const hasLatLon = hasLat && hasLon;
     if (hasLatLon && !isValidCoordinate(latitude, longitude)) {
       return { success: false, error: "Nilai koordinat lintang/bujur tidak valid." };
     }
@@ -127,6 +141,7 @@ export async function updateUserLocationAction(
     revalidatePath("/seller");
     revalidatePath("/buyer");
     revalidatePath("/courier");
+    revalidatePath(`/store/${authResult.user.id}`);
     revalidatePath("/");
 
     return {
@@ -162,6 +177,12 @@ export async function updateStoreProfileAction(data: {
     const authResult = await getAuthenticatedUserAndRole();
     if (authResult.status !== "authenticated" || !authResult.user) {
       return { success: false, error: "Sesi telah berakhir. Silakan login kembali." };
+    }
+    if (authResult.role !== "seller" && authResult.role !== "admin") {
+      return {
+        success: false,
+        error: "Akses ditolak: Hanya sumber bahan (seller) atau admin yang dapat mengubah profil toko.",
+      };
     }
 
     const storeName = (data.store_name || "").trim();
@@ -217,6 +238,7 @@ export async function updateStoreProfileAction(data: {
     revalidatePath("/seller");
     revalidatePath("/buyer");
     revalidatePath("/courier");
+    revalidatePath(`/store/${authResult.user.id}`);
     revalidatePath("/");
 
     return {

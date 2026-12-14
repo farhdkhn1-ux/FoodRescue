@@ -60,23 +60,43 @@ export async function updateUserRoleAction(params: {
 
     const supabase = await createClient();
 
-    const { error } = await supabase
-      .from("users")
-      .update({ role: newRole, updated_at: new Date().toISOString() })
-      .eq("id", userId);
+    // Prioritas 1: Gunakan RPC SECURITY DEFINER `admin_update_user_role` (migrasi W7)
+    const { error: rpcError } = await supabase.rpc("admin_update_user_role", {
+      p_target_user_id: userId,
+      p_new_role: newRole,
+    });
 
-    if (error) {
-      if (error.code === "42501") {
+    if (rpcError) {
+      // Fallback jika RPC W7 belum diterapkan di Supabase Production
+      const isMissingRpc =
+        rpcError.code === "PGRST202" ||
+        rpcError.message.includes("Could not find the function");
+
+      if (!isMissingRpc) {
         return {
           success: false,
-          error:
-            "Perubahan role diblokir oleh kebijakan keamanan database (REVOKE UPDATE role). Perubahan role memerlukan RPC admin SECURITY DEFINER atau dilakukan via Supabase Dashboard.",
+          error: `Gagal memperbarui role pengguna: ${rpcError.message}`,
         };
       }
-      return {
-        success: false,
-        error: `Gagal memperbarui role pengguna: ${error.message}`,
-      };
+
+      const { error } = await supabase
+        .from("users")
+        .update({ role: newRole, updated_at: new Date().toISOString() })
+        .eq("id", userId);
+
+      if (error) {
+        if (error.code === "42501") {
+          return {
+            success: false,
+            error:
+              "Perubahan role memerlukan fungsi RPC 'admin_update_user_role'. Jalankan migrasi '20261207_w7_payment_gateway.sql' di Supabase SQL Editor.",
+          };
+        }
+        return {
+          success: false,
+          error: `Gagal memperbarui role pengguna: ${error.message}`,
+        };
+      }
     }
 
     revalidatePath("/admin");

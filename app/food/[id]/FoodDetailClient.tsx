@@ -10,6 +10,7 @@ import type { UserLocationData } from "@/app/actions/location";
 import { createOrderAction } from "@/app/actions/order";
 import { formatFullDateTimeWIB } from "@/lib/utils/format";
 import { calculateDistance, formatDistance } from "@/lib/utils/distance";
+import PaymentModal from "@/components/PaymentModal";
 
 interface FoodDetailClientProps {
   food: FoodItem;
@@ -44,15 +45,26 @@ export default function FoodDetailClient({
     totalAmount: number;
     status: string;
   } | null>(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentCompletedInfo, setPaymentCompletedInfo] = useState<{
+    reference: string;
+    status: string;
+    method: string;
+  } | null>(null);
 
   // Cek ketersediaan bahan pakan
+  const availableFromTime = food.available_from
+    ? new Date(food.available_from).getTime()
+    : null;
   const availableUntilTime = food.available_until
     ? new Date(food.available_until).getTime()
     : null;
+  const isNotYetAvailable =
+    serverTime > 0 && availableFromTime ? availableFromTime > serverTime : false;
   const isExpired =
     serverTime > 0 && availableUntilTime ? availableUntilTime < serverTime : false;
   const isSoldOut = food.status === "sold_out" || food.quantity <= 0;
-  const isAvailable = !isExpired && !isSoldOut;
+  const isAvailable = !isNotYetAvailable && !isExpired && !isSoldOut;
 
   // Hitung sisa waktu
   const remainingHours =
@@ -272,13 +284,24 @@ export default function FoodDetailClient({
 
               {/* Rincian Nama Toko & Alamat */}
               <div className="mt-4 space-y-3">
-                <div>
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                    Nama Toko / Sumber Bahan
-                  </span>
-                  <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
-                    {sellerProfile?.store_name || "Sumber Bahan Terdaftar"}
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                      Nama Toko / Sumber Bahan
+                    </span>
+                    <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                      {sellerProfile?.store_name || "Sumber Bahan Terdaftar"}
+                    </p>
+                  </div>
+                  {sellerProfile?.id && (
+                    <Link
+                      href={`/store/${sellerProfile.id}`}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 transition-colors shrink-0 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    >
+                      <span>Kunjungi Toko</span>
+                      <span>&rarr;</span>
+                    </Link>
+                  )}
                 </div>
 
                 <div>
@@ -511,10 +534,12 @@ export default function FoodDetailClient({
                       Pengajuan bahan pakan ternak hanya dapat dilakukan oleh akun dengan role <strong>buyer (peternak)</strong>.
                     </p>
                     <Link
-                      href="/seller"
+                      href={userRole === "courier" ? "/courier" : "/seller"}
                       className="inline-flex text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                     >
-                      Kembali ke Dashboard Sumber Bahan &rarr;
+                      {userRole === "courier"
+                        ? "Kembali ke Dashboard Kurir →"
+                        : "Kembali ke Dashboard Sumber Bahan →"}
                     </Link>
                   </div>
                 ) : !isAvailable ? (
@@ -522,7 +547,11 @@ export default function FoodDetailClient({
                     disabled
                     className="w-full rounded-2xl bg-slate-200 py-3 text-xs font-bold text-slate-500 cursor-not-allowed dark:bg-slate-800 dark:text-slate-600"
                   >
-                    Bahan Pakan Tidak Tersedia
+                    {isNotYetAvailable
+                      ? "Belum Dibuka untuk Pengambilan"
+                      : isExpired
+                      ? "Batas Waktu Pengambilan Berakhir"
+                      : "Stok Bahan Pakan Habis"}
                   </button>
                 ) : (
                   <div className="space-y-4">
@@ -671,6 +700,15 @@ export default function FoodDetailClient({
                           </p>
                         </div>
                         <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
+                          {!isDonation && orderSuccess.totalAmount > 0 && paymentCompletedInfo?.status !== "paid" && (
+                            <button
+                              type="button"
+                              onClick={() => setShowPaymentModal(true)}
+                              className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-slate-800 transition-colors"
+                            >
+                              Bayar Sekarang (QRIS / VA)
+                            </button>
+                          )}
                           <Link
                             href="/buyer"
                             className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors"
@@ -681,6 +719,7 @@ export default function FoodDetailClient({
                             type="button"
                             onClick={() => {
                               setOrderSuccess(null);
+                              setPaymentCompletedInfo(null);
                               router.refresh();
                             }}
                             className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
@@ -688,6 +727,15 @@ export default function FoodDetailClient({
                             Ajukan Bahan Lain
                           </button>
                         </div>
+                        {paymentCompletedInfo && (
+                          <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            {paymentCompletedInfo.status === "paid"
+                              ? `✓ Pembayaran Lunas • Ref: ${paymentCompletedInfo.reference}`
+                              : paymentCompletedInfo.method === "cod"
+                              ? `✓ Metode Bayar di Tempat (COD) Dicatat • Ref: ${paymentCompletedInfo.reference}`
+                              : `✓ Sesi Pembayaran Dibuat • Ref: ${paymentCompletedInfo.reference}`}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -769,6 +817,24 @@ export default function FoodDetailClient({
           </div>
         </div>
       </div>
+
+      {/* Modal Payment Gateway (Midtrans Snap / Simulasi QRIS & VA) */}
+      {showPaymentModal && orderSuccess && (
+        <PaymentModal
+          orderId={orderSuccess.orderId}
+          totalAmount={orderSuccess.totalAmount}
+          itemName={food.name}
+          onClose={() => setShowPaymentModal(false)}
+          onPaymentSuccess={(res) => {
+            setPaymentCompletedInfo({
+              reference: res.paymentReference,
+              status: res.paymentStatus,
+              method: res.paymentMethod,
+            });
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

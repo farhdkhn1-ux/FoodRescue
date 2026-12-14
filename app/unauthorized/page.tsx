@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 function formatRoleDisplay(role: string): string {
   switch (role.toLowerCase()) {
@@ -31,8 +32,21 @@ function getExplanationMessage(role: string): string {
 }
 
 function UnauthorizedContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const [switchingAccount, setSwitchingAccount] = useState(false);
   const requiredRole = searchParams.get("required") || "Role khusus";
+
+  async function handleSwitchAccount() {
+    setSwitchingAccount(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } finally {
+      router.push("/login");
+      router.refresh();
+    }
+  }
   const currentRole = searchParams.get("current") || "Tidak diketahui";
 
   const isSystemError =
@@ -105,12 +119,14 @@ function UnauthorizedContent() {
           >
             Kembali ke Beranda
           </Link>
-          <Link
-            href="/login"
-            className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          <button
+            type="button"
+            disabled={switchingAccount}
+            onClick={handleSwitchAccount}
+            className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
-            Masuk dengan Akun Lain
-          </Link>
+            {switchingAccount ? "Mengeluarkan Sesi..." : "Masuk dengan Akun Lain"}
+          </button>
         </div>
       </div>
     </main>
