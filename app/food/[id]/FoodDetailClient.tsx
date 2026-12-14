@@ -121,7 +121,7 @@ export default function FoodDetailClient({
   const condition = food.condition || "layak";
 
   return (
-    <div className="flex-1 bg-slate-50 py-8 md:py-12 dark:bg-slate-950">
+    <div className="flex-1 bg-slate-50 pt-8 pb-28 md:pt-12 lg:pb-12 dark:bg-slate-950">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb Navigasi */}
         <nav
@@ -440,14 +440,14 @@ export default function FoodDetailClient({
               </div>
 
               {/* Harga */}
-              <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100 dark:bg-slate-800/50 dark:border-slate-800 flex items-center justify-between">
+              <div id="panel-pengajuan" className="scroll-mt-24 rounded-2xl bg-slate-50 p-4 border border-slate-200/80 dark:bg-slate-800/50 dark:border-slate-800 flex items-center justify-between">
                 <div>
-                  <span className="block text-xs uppercase tracking-wider text-slate-400 font-bold">
-                    {isDonation ? "Donasi Sosial" : `Harga Bahan / ${unit}`}
+                  <span className="block text-xs uppercase tracking-wider text-slate-500 font-bold">
+                    {isDonation ? "Donasi Pakan Ternak" : `Harga Bahan / ${unit}`}
                   </span>
                   <span
                     className={`text-2xl sm:text-3xl font-black ${
-                      isDonation ? "text-purple-700 dark:text-purple-400" : "text-emerald-600 dark:text-emerald-400"
+                      isDonation ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
                     }`}
                   >
                     {isDonation
@@ -815,6 +815,30 @@ export default function FoodDetailClient({
               </Link>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Sticky Bottom CTA Bar untuk Mobile (Akses Cepat Harga & Pengajuan) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm px-4 py-3 shadow-lg">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              {isDonation ? "Donasi Pakan" : `Harga / ${unit}`}
+            </span>
+            <p className={`text-base font-black truncate ${isDonation ? "text-amber-700" : "text-emerald-700"}`}>
+              {isDonation ? "GRATIS" : `Rp ${Number(food.price).toLocaleString("id-ID")}`}
+            </p>
+          </div>
+          <a
+            href="#panel-pengajuan"
+            className={`inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl px-5 py-2.5 text-xs font-bold transition-colors ${
+              isAvailable
+                ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+            }`}
+          >
+            {isAvailable ? "Ajukan Pengambilan" : "Lihat Status"}
+          </a>
         </div>
       </div>
 

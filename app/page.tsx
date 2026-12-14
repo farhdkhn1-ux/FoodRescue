@@ -29,6 +29,7 @@ export default function Home() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locatingUser, setLocatingUser] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
   const attachSellerProfiles = (
     rawFoods: FoodItem[],
@@ -314,188 +315,228 @@ export default function Home() {
     onlyAvailable ||
     sortBy !== "newest";
 
+  const activeCatalogStats = useMemo(() => {
+    const activeItems = foods.filter((f) => {
+      const expired = isFoodExpired(f.available_until);
+      const notYetOpen =
+        currentTime > 0 && f.available_from
+          ? new Date(f.available_from).getTime() > currentTime
+          : false;
+      return !expired && !notYetOpen && f.quantity > 0 && f.status === "available";
+    });
+    const uniqueSellers = new Set(foods.map((f) => f.seller_id).filter(Boolean)).size;
+    return {
+      totalFoods: foods.length,
+      activeFoods: activeItems.length,
+      activeSellers: uniqueSellers,
+      activeItems,
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foods, currentTime]);
+
+  const advancedFilterCount =
+    (selectedType !== "all" ? 1 : 0) +
+    (selectedCondition !== "all" ? 1 : 0) +
+    (selectedLivestock !== "all" ? 1 : 0) +
+    (selectedMethod !== "all" ? 1 : 0) +
+    (onlyAvailable ? 1 : 0);
+
   return (
     <div className="flex-1 flex flex-col bg-slate-50 text-slate-900">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-emerald-50/70 via-slate-50 to-slate-50 py-12 md:py-16 border-b border-slate-200/80">
+      {/* Hero Section — Ringkas, Asimetris, Langsung ke Pencarian & Data Nyata */}
+      <section className="relative bg-white border-b border-slate-200/90 py-8 md:py-11">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-3xl text-center">
-            {/* Badge Inisiatif */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-100/80 px-3.5 py-1 text-xs font-semibold text-emerald-800 shadow-2xs">
-              <svg
-                className="h-3.5 w-3.5 text-emerald-600"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-8">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Food Waste to Animal Feed
+              </p>
+
+              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl leading-tight">
+                Salurkan Bahan Pangan Berlebih Menjadi{" "}
+                <span className="text-emerald-700">Pakan Ternak Berkualitas</span>
+              </h1>
+
+              <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-600 max-w-2xl">
+                Temukan sisa produksi roti, sayuran pasar, ampas tahu, dan bahan organik dari mitra terdekat untuk efisiensi pakan ternak Anda.
+              </p>
+
+              {/* Search Box Terintegrasi di Hero */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  document.getElementById("katalog")?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="mt-5 max-w-2xl"
               >
-                <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-              </svg>
-              <span>Platform Sirkular • Food Waste to Animal Feed</span>
-            </div>
-
-            {/* Headline */}
-            <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl md:text-5xl">
-              Ubah Bahan Pangan Berlebih Menjadi{" "}
-              <span className="text-emerald-600">Pakan Ternak Berkualitas</span>
-            </h1>
-
-            {/* Subhead */}
-            <p className="mt-3.5 text-base leading-relaxed text-slate-600 sm:text-lg">
-              Hubungkan restoran, katering, toko roti, dan pasar dengan peternak serta pengelola pakan ternak.
-              Manfaatkan kembali limbah organik dan sisa bahan pangan untuk efisiensi peternakan berkelanjutan.
-            </p>
-
-            {/* Search Box Terintegrasi di Hero */}
-            <div className="mt-8 max-w-2xl mx-auto">
-              <div className="relative flex items-center">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-slate-400">
-                  <svg
-                    className="h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth="2"
-                    stroke="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
-                    />
-                  </svg>
-                </div>
-                <input
-                  id="hero-search-input"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari ampas tahu, sisa sayur pasar, ampas kelapa, sisa roti, pakan sapi..."
-                  className="w-full rounded-2xl border border-slate-300 bg-white py-3.5 pl-11 pr-11 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm transition-all focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Hapus kata kunci pencarian"
-                    className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-600"
-                  >
-                    <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                <div className="flex items-center gap-2 rounded-2xl border border-slate-300 bg-white p-1.5 shadow-xs focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20">
+                  <div className="pl-2.5 text-slate-500" aria-hidden="true">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
                       <path
-                        fillRule="evenodd"
-                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
-                        clipRule="evenodd"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
                       />
                     </svg>
+                  </div>
+                  <label htmlFor="hero-search-input" className="sr-only">
+                    Cari bahan pakan, toko, atau lokasi
+                  </label>
+                  <input
+                    id="hero-search-input"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari ampas tahu, sisa roti, sayuran, atau nama toko..."
+                    className="w-full min-h-[40px] bg-transparent text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Hapus kata kunci pencarian"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path
+                          fillRule="evenodd"
+                          d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700 transition-colors"
+                  >
+                    Cari Pakan
                   </button>
-                )}
+                </div>
+              </form>
+
+              {/* Quick Actions */}
+              <div className="mt-4 flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+                <Link
+                  href="/register?role=buyer"
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-emerald-800 hover:bg-emerald-100 transition-colors"
+                >
+                  Daftar Peternak (Buyer)
+                </Link>
+                <Link
+                  href="/register?role=seller"
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                >
+                  Daftar Sumber Bahan (Seller)
+                </Link>
               </div>
             </div>
 
-            {/* Quick Links */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs font-semibold">
-              <a
-                href="#katalog"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-white shadow-xs hover:bg-emerald-700 transition-colors"
-              >
-                <span>Jelajahi Bahan Pakan</span>
-                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M10 3a.75.75 0 01.75.75v10.638l3.96-4.158a.75.75 0 111.08 1.04l-5.25 5.5a.75.75 0 01-1.08 0l-5.25-5.5a.75.75 0 111.08-1.04l3.96 4.158V3.75A.75.75 0 0110 3z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </a>
-              <Link
-                href="/register?role=seller"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors shadow-2xs"
-              >
-                <span>Daftar Sumber Bahan (Seller)</span>
-              </Link>
-              <Link
-                href="/register?role=buyer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors shadow-2xs"
-              >
-                <span>Daftar Peternak (Buyer)</span>
-              </Link>
+            {/* Ringkasan Real-Time Katalog (Data Aktual Supabase) */}
+            <div className="lg:col-span-4">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Status Katalog Saat Ini
+                  </span>
+                  <a
+                    href="#katalog"
+                    className="text-xs font-bold text-emerald-700 hover:underline"
+                  >
+                    Lihat Katalog
+                  </a>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-slate-200 bg-white p-3">
+                    <p className="text-xl font-extrabold text-emerald-700">
+                      {loading ? "–" : activeCatalogStats.activeFoods}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-slate-600">
+                      Siap Diambil
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-3">
+                    <p className="text-xl font-extrabold text-slate-900">
+                      {loading ? "–" : activeCatalogStats.totalFoods}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-slate-600">
+                      Total Listing
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-3">
+                    <p className="text-xl font-extrabold text-slate-900">
+                      {loading ? "–" : activeCatalogStats.activeSellers}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-slate-600">
+                      Mitra Sumber
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  Titik penjemputan terverifikasi peta GPS, pembayaran QRIS/VA/COD, serta dukungan pengantaran kurir lokal.
+                </p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* Katalog & Filter Section */}
-      <main id="katalog" className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-10 md:py-14">
+      <main id="katalog" className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 md:py-10">
         {/* Header Bagian */}
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-5">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
-              Katalog Pakan Ternak Berkelanjutan
-            </span>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              Bahan Pakan Siap Disalurkan Hari Ini
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              Katalog Bahan Pakan Ternak
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Menampilkan {filteredFoods.length} komoditas pakan dari total {foods.length} komoditas terdaftar.
+            <p className="mt-0.5 text-sm text-slate-600">
+              Menampilkan <strong className="text-slate-900">{filteredFoods.length}</strong> dari{" "}
+              <strong className="text-slate-900">{foods.length}</strong> komoditas terdaftar.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => loadData()}
-              disabled={loading}
-              aria-label="Muat ulang data bahan pakan"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+          <button
+            type="button"
+            onClick={() => loadData()}
+            disabled={loading}
+            aria-label="Muat ulang data bahan pakan"
+            className="inline-flex min-h-[40px] self-start sm:self-auto items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+          >
+            <svg
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin text-emerald-600" : ""}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth="2"
+              stroke="currentColor"
+              aria-hidden="true"
             >
-              <svg
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin text-emerald-600" : ""}`}
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                stroke="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
-                />
-              </svg>
-              <span>Segarkan</span>
-            </button>
-          </div>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
+              />
+            </svg>
+            <span>Segarkan</span>
+          </button>
         </div>
 
-        {/* Panel Kontrol Filter & Urutan */}
-        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
-          {/* Baris 1: 6 Dropdown Filter & Sortir */}
+        {/* Panel Kontrol Filter Ringkas + Laci Filter Lanjutan */}
+        <div className="mb-7 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-2xs space-y-3">
           {(() => {
-            const countableFoods = onlyAvailable
-              ? foods.filter((f) => {
-                  const expired = isFoodExpired(f.available_until);
-                  const notYetOpen =
-                    currentTime > 0 && f.available_from
-                      ? new Date(f.available_from).getTime() > currentTime
-                      : false;
-                  return !expired && !notYetOpen && f.quantity > 0 && f.status === "available";
-                })
-              : foods;
+            const countableFoods = onlyAvailable ? activeCatalogStats.activeItems : foods;
 
             return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-                {/* Filter Kategori Bahan Pakan (Dropdown) */}
-                <div>
-                  <label htmlFor="filter-category" className="block text-xs font-bold text-slate-600 mb-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+                {/* Kategori */}
+                <div className="lg:col-span-4">
+                  <label htmlFor="filter-category" className="block text-xs font-bold text-slate-700 mb-1">
                     Kategori Bahan Pakan
                   </label>
                   <select
                     id="filter-category"
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                   >
                     <option value="all">Semua Kategori ({countableFoods.length})</option>
                     {categories.map((cat) => {
@@ -509,86 +550,10 @@ export default function Home() {
                   </select>
                 </div>
 
-                {/* Filter Jenis Penawaran */}
-                <div>
-                  <label htmlFor="filter-type" className="block text-xs font-bold text-slate-600 mb-1">
-                    Jenis Penawaran
-                  </label>
-                  <select
-                    id="filter-type"
-                    value={selectedType}
-                    onChange={(e) => setSelectedType(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  >
-                    <option value="all">Semua Jenis (Beli & Donasi)</option>
-                    <option value="sale">Bahan Komersial (Beli)</option>
-                    <option value="donation">Donasi Gratis Peternak</option>
-                  </select>
-                </div>
-
-                {/* Filter Kondisi Bahan Pakan */}
-                <div>
-                  <label htmlFor="filter-condition" className="block text-xs font-bold text-slate-600 mb-1">
-                    Kondisi Bahan
-                  </label>
-                  <select
-                    id="filter-condition"
-                    value={selectedCondition}
-                    onChange={(e) => setSelectedCondition(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  >
-                    <option value="all">Semua Kondisi</option>
-                    <option value="layak">Layak Pakan</option>
-                    <option value="segar">Segar (Baru Panen / Produksi)</option>
-                    <option value="fermentasi">Bahan Fermentasi</option>
-                    <option value="kering">Bahan Kering</option>
-                    <option value="basah">Bahan Basah / Bubur</option>
-                    <option value="afkir">Afkir / Olahan</option>
-                  </select>
-                </div>
-
-                {/* Filter Target Ternak */}
-                <div>
-                  <label htmlFor="filter-livestock" className="block text-xs font-bold text-slate-600 mb-1">
-                    Target Ternak
-                  </label>
-                  <select
-                    id="filter-livestock"
-                    value={selectedLivestock}
-                    onChange={(e) => setSelectedLivestock(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  >
-                    <option value="all">Semua Jenis Ternak</option>
-                    <option value="sapi">Sapi / Ruminansia</option>
-                    <option value="kambing">Kambing / Domba</option>
-                    <option value="unggas">Unggas (Ayam / Bebek)</option>
-                    <option value="ikan">Ikan / Akuakultur</option>
-                    <option value="babi">Ternak Babi</option>
-                    <option value="maggot">Larva Maggot (BSF)</option>
-                  </select>
-                </div>
-
-                {/* Filter Metode Pengambilan */}
-                <div>
-                  <label htmlFor="filter-method" className="block text-xs font-bold text-slate-600 mb-1">
-                    Metode Pengambilan
-                  </label>
-                  <select
-                    id="filter-method"
-                    value={selectedMethod}
-                    onChange={(e) => setSelectedMethod(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  >
-                    <option value="all">Semua Metode</option>
-                    <option value="pickup">Ambil Sendiri (Pickup)</option>
-                    <option value="delivery">Pengantaran Kurir (Delivery)</option>
-                  </select>
-                </div>
-
-                {/* Sortir Urutan */}
-                <div>
-                  <label htmlFor="sort-by" className="block text-xs font-bold text-slate-600 mb-1">
-                    Urutkan Berdasarkan
+                {/* Urutkan */}
+                <div className="lg:col-span-3">
+                  <label htmlFor="sort-by" className="block text-xs font-bold text-slate-700 mb-1">
+                    Urutkan
                   </label>
                   <select
                     id="sort-by"
@@ -600,50 +565,167 @@ export default function Home() {
                         handleDetectUserLocation();
                       }
                     }}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
                   >
                     <option value="newest">Terbaru Ditambahkan</option>
                     <option value="nearest">Lokasi Terdekat dari Saya</option>
-                    <option value="expiring_soon">Batas Waktu Terdekat (Prioritas)</option>
+                    <option value="expiring_soon">Batas Waktu Terdekat</option>
                     <option value="price_asc">Harga Terendah</option>
                     <option value="price_desc">Harga Tertinggi</option>
                   </select>
+                </div>
+
+                {/* Tombol Deteksi Lokasi Terdekat */}
+                <div className="lg:col-span-3">
+                  <button
+                    type="button"
+                    onClick={handleDetectUserLocation}
+                    disabled={locatingUser}
+                    className={`w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                      userCoords
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                        : "border-slate-300 bg-white text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
+                    }`}
+                  >
+                    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span>
+                      {locatingUser
+                        ? "Mendeteksi GPS..."
+                        : userCoords
+                        ? "Lokasi Aktif (Terdekat)"
+                        : "Cari Toko Terdekat"}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Tombol Toggle Filter Lanjutan */}
+                <div className="lg:col-span-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                    aria-expanded={showAdvancedFilters}
+                    aria-controls="advanced-filter-drawer"
+                    className={`w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                      showAdvancedFilters
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-slate-300 bg-slate-50 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/60"
+                    }`}
+                  >
+                    <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+                    </svg>
+                    <span>Filter</span>
+                    {advancedFilterCount > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                          showAdvancedFilters
+                            ? "bg-white text-emerald-700"
+                            : "bg-emerald-600 text-white"
+                        }`}
+                      >
+                        {advancedFilterCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
               </div>
             );
           })()}
 
-          {/* Baris 2: Aksi Lokasi Terdekat & Checkbox Hanya Siap Diambil */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={handleDetectUserLocation}
-              disabled={locatingUser}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-colors ${
-                userCoords
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : "border-slate-300 bg-white text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
-              }`}
+          {/* Laci Filter Lanjutan (Dibuka Sesuai Kebutuhan) */}
+          {showAdvancedFilters && (
+            <div
+              id="advanced-filter-drawer"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-slate-100"
             >
-              <span>📍</span>
-              <span>
-                {locatingUser
-                  ? "Mendeteksi..."
-                  : userCoords
-                  ? "Lokasi Aktif (Terdekat)"
-                  : "Cari Toko Terdekat"}
-              </span>
-            </button>
-            <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors">
-              <input
-                type="checkbox"
-                checked={onlyAvailable}
-                onChange={(e) => setOnlyAvailable(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-              />
-              <span>Hanya Siap Diambil</span>
-            </label>
-          </div>
+              <div>
+                <label htmlFor="filter-type" className="block text-xs font-bold text-slate-700 mb-1">
+                  Jenis Penawaran
+                </label>
+                <select
+                  id="filter-type"
+                  value={selectedType}
+                  onChange={(e) => setSelectedType(e.target.value)}
+                  className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                >
+                  <option value="all">Semua Jenis (Beli & Donasi)</option>
+                  <option value="sale">Bahan Komersial (Beli)</option>
+                  <option value="donation">Donasi Gratis Peternak</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="filter-condition" className="block text-xs font-bold text-slate-700 mb-1">
+                  Kondisi Bahan
+                </label>
+                <select
+                  id="filter-condition"
+                  value={selectedCondition}
+                  onChange={(e) => setSelectedCondition(e.target.value)}
+                  className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                >
+                  <option value="all">Semua Kondisi</option>
+                  <option value="layak">Layak Pakan</option>
+                  <option value="segar">Segar (Baru Panen / Produksi)</option>
+                  <option value="fermentasi">Bahan Fermentasi</option>
+                  <option value="kering">Bahan Kering</option>
+                  <option value="basah">Bahan Basah / Bubur</option>
+                  <option value="afkir">Afkir / Olahan</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="filter-livestock" className="block text-xs font-bold text-slate-700 mb-1">
+                  Target Ternak
+                </label>
+                <select
+                  id="filter-livestock"
+                  value={selectedLivestock}
+                  onChange={(e) => setSelectedLivestock(e.target.value)}
+                  className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                >
+                  <option value="all">Semua Jenis Ternak</option>
+                  <option value="sapi">Sapi / Ruminansia</option>
+                  <option value="kambing">Kambing / Domba</option>
+                  <option value="unggas">Unggas (Ayam / Bebek)</option>
+                  <option value="ikan">Ikan / Akuakultur</option>
+                  <option value="babi">Ternak Babi</option>
+                  <option value="maggot">Larva Maggot (BSF)</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="filter-method" className="block text-xs font-bold text-slate-700 mb-1">
+                  Metode Pengambilan
+                </label>
+                <select
+                  id="filter-method"
+                  value={selectedMethod}
+                  onChange={(e) => setSelectedMethod(e.target.value)}
+                  className="w-full min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                >
+                  <option value="all">Semua Metode</option>
+                  <option value="pickup">Ambil Sendiri (Pickup)</option>
+                  <option value="delivery">Pengantaran Kurir (Delivery)</option>
+                </select>
+              </div>
+
+              <div className="flex items-end">
+                <label className="flex w-full min-h-[40px] items-center gap-2 cursor-pointer rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={onlyAvailable}
+                    onChange={(e) => setOnlyAvailable(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                  />
+                  <span>Hanya Siap Diambil</span>
+                </label>
+              </div>
+            </div>
+          )}
 
           {locationNotice && (
             <p className="text-[11px] font-medium text-emerald-700 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-1.5">
@@ -781,21 +863,37 @@ export default function Home() {
               </svg>
             </div>
             <h3 className="mt-4 text-base font-bold text-slate-900">
-              Tidak Ada Bahan Pakan yang Cocok
+              {onlyAvailable && foods.length > 0 && activeCatalogStats.activeFoods === 0
+                ? "Belum Ada Bahan Pakan Aktif Saat Ini"
+                : "Tidak Ada Bahan Pakan yang Cocok"}
             </h3>
-            <p className="mt-1 text-sm text-slate-500 max-w-sm mx-auto">
-              {isFiltering
+            <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
+              {onlyAvailable && foods.length > 0 && activeCatalogStats.activeFoods === 0
+                ? `Seluruh ${foods.length} komoditas terdaftar saat ini sudah melewati batas waktu pengambilan. Anda tetap dapat melihat arsip listing atau memeriksa kembali nanti.`
+                : isFiltering
                 ? "Tidak ada bahan pakan yang memenuhi kriteria pencarian atau filter yang dipilih. Silakan sesuaikan filter atau reset."
                 : "Belum ada bahan pangan berlebih untuk pakan ternak hari ini. Silakan kunjungi kembali nanti."}
             </p>
-            {isFiltering && (
-              <button
-                onClick={handleResetFilters}
-                className="mt-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700"
-              >
-                Reset Semua Filter
-              </button>
-            )}
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {onlyAvailable && foods.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyAvailable(false)}
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                >
+                  Tampilkan Semua ({foods.length} Komoditas)
+                </button>
+              )}
+              {isFiltering && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Reset Semua Filter
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -894,8 +992,8 @@ export default function Home() {
                               !isAvailable
                                 ? "bg-slate-400"
                                 : urgent
-                                ? "bg-amber-500 animate-pulse"
-                                : "bg-emerald-500"
+                                ? "bg-amber-600"
+                                : "bg-emerald-600"
                             }`}
                           />
                           {expired
@@ -975,8 +1073,11 @@ export default function Home() {
                             {userCoords &&
                               food.seller_profile.latitude !== null &&
                               food.seller_profile.longitude !== null && (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shrink-0">
-                                  📍{" "}
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shrink-0">
+                                  <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                                    <circle cx="12" cy="10" r="3" />
+                                  </svg>
                                   {formatDistance(
                                     calculateDistance(
                                       userCoords.lat,
@@ -1003,8 +1104,8 @@ export default function Home() {
                       {/* Info Metode & Waktu Ketersediaan */}
                       <div className="mt-3 space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-[11px] text-slate-600 border border-slate-100">
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-400">Pengambilan:</span>
-                          <span className="font-semibold text-slate-700">
+                          <span className="text-slate-500">Pengambilan:</span>
+                          <span className="font-semibold text-slate-800">
                             {food.pickup_method === "pickup"
                               ? "Peternak Ambil Sendiri"
                               : food.pickup_method === "delivery"
@@ -1013,14 +1114,14 @@ export default function Home() {
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-400">Batas Pengambilan:</span>
+                          <span className="text-slate-500">Batas Pengambilan:</span>
                           <span
                             className={`font-semibold ${
                               expired
-                                ? "text-red-600 line-through"
+                                ? "text-red-700 line-through"
                                 : urgent
                                 ? "text-amber-700 font-bold"
-                                : "text-slate-700"
+                                : "text-slate-800"
                             }`}
                           >
                             {formatDateTime(food.available_until)}
@@ -1032,13 +1133,13 @@ export default function Home() {
                     {/* Footer: Harga & Tombol Detail */}
                     <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3.5">
                       <div>
-                        <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                        <span className="block text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                           {isDonation ? "Nilai Pakan" : "Harga Satuan"}
                         </span>
                         <div className="flex items-baseline gap-1">
                           <span
                             className={`text-lg font-extrabold ${
-                              isDonation ? "text-emerald-700" : "text-emerald-600"
+                              isDonation ? "text-amber-700" : "text-emerald-700"
                             }`}
                           >
                             {isDonation
@@ -1046,7 +1147,7 @@ export default function Home() {
                               : `Rp ${Number(food.price).toLocaleString("id-ID")}`}
                           </span>
                           {!isDonation && (
-                            <span className="text-xs text-slate-500 font-medium">
+                            <span className="text-xs text-slate-600 font-medium">
                               /{food.unit || "kg"}
                             </span>
                           )}
@@ -1056,12 +1157,12 @@ export default function Home() {
                       <Link
                         id={`btn-detail-food-${food.id}`}
                         href={`/food/${food.id}`}
-                        className={`inline-flex min-h-[38px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition-all shadow-2xs ${
+                        className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
                           isAvailable
                             ? isDonation
                               ? "bg-emerald-700 text-white hover:bg-emerald-800"
                               : "bg-emerald-600 text-white hover:bg-emerald-700"
-                            : "bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800"
                         }`}
                       >
                         {isAvailable
